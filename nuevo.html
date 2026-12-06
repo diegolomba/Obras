@@ -165,6 +165,33 @@ nav button.on svg{background:#f1f4f3;border:1px solid #e0e5e3;border-radius:50%;
 .cal .d.full>span:first-child{background:#d3f1e1}.cal .d.part>span:first-child{background:#fff4c9}.cal .d.red>span:first-child{background:#fcd6d6}
 .cal .d.hoy>span:first-child{box-shadow:inset 0 0 0 2px var(--acc)}
 .cal .d.sel>span:first-child{background:var(--accd)!important;color:#fff;box-shadow:0 4px 12px rgba(90,168,136,.4)}
+
+/* ===== animaciones y visual ===== */
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes pop{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{transform:translateY(100%)}to{transform:none}}
+@keyframes ringin{from{stroke-dasharray:0 var(--c)}}
+#view>*{animation:up .4s cubic-bezier(.2,.8,.2,1) both}
+#view>*:nth-child(2){animation-delay:.05s}#view>*:nth-child(3){animation-delay:.1s}#view>*:nth-child(4){animation-delay:.15s}#view>*:nth-child(5){animation-delay:.2s}#view>*:nth-child(n+6){animation-delay:.25s}
+.bar i{transform-origin:left;animation:grow .8s cubic-bezier(.2,.8,.2,1) both}
+svg g[onclick]{transform-box:fill-box;transform-origin:center;animation:pop .55s cubic-bezier(.2,.8,.2,1) both;transition:transform .12s}
+svg g[onclick]:active{transform:scale(.96)}
+.rg{animation:ringin 1s cubic-bezier(.2,.8,.2,1) both}
+.card[onclick],.card.item,.btn,.fab,nav button,.seg button,.chips button{transition:transform .12s,background .2s}
+.card[onclick]:active,.card.item:active,.btn:active,.fab:active,nav button:active,.chips button:active{transform:scale(.96)}
+.sheet:not([hidden]){animation:fade .2s both}
+.sheet:not([hidden]) .sheet-body{animation:slide .32s cubic-bezier(.2,.8,.2,1) both}
+.sheet-body:before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:#d5dad8;margin:-6px auto 12px}
+.toast{animation:up .25s both}
+.hero{background:linear-gradient(135deg,#d9eafd 0%,#dcf5e8 55%,#fdeedd 100%);border-radius:26px;padding:20px 20px 16px;margin-bottom:12px}
+.hero .hl{font-size:13px;color:#5d676d;font-weight:600}
+.hero .hv{font-size:36px;font-weight:800;letter-spacing:-1px;margin:2px 0 10px;white-space:nowrap}
+.hero .hv small{font-size:16px;font-weight:700;color:#5d676d;margin-right:4px;letter-spacing:0}
+.hero .hp{display:flex;flex-wrap:wrap;gap:6px}
+.hero .hp span{background:rgba(255,255,255,.72);border-radius:20px;padding:6px 12px;font-size:13px;font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -356,6 +383,7 @@ function render(){
   $('#nav').innerHTML = TABS.map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="ir('${k}')">${ic(i)}${l}</button>`).join('');
   $('#view').innerHTML = ({inicio:vInicio,gastos:vGastos,nomina:vNomina,notas:vNotas,galeria:vGaleria,database:vDatabase,budgets:vBudgets})[S.tab]();
   if(S.tab==='galeria') cargarGaleria();
+  animar();
 }
 function seg(opciones, actual, accion){
   return `<div class="seg">${opciones.map(([k,l])=>`<button class="${actual===k?'on':''}" onclick="${accion}('${k}')">${l}</button>`).join('')}</div>`;
@@ -454,7 +482,7 @@ function vInicio(){
 }
 function vCompany(){
   const {obraM,nomM,lineas}=lineasMes();
-  return `<div class="card">${navMes('Monthly balance')}${donaIgual(lineas,obraM+nomM)}</div>
+  return hero('Spent in '+tituloMes(mesVista()),obraM+nomM,['Projects '+fmt(obraM),'Payroll '+fmt(nomM)])+`<div class="card">${navMes('Monthly balance')}${donaIgual(lineas,obraM+nomM)}</div>
   ${homeBtns()}
   <div style="margin-top:18px">${homeBudgets()}</div>
   ${cardCategorias()}`;
@@ -489,7 +517,7 @@ function vPersonal(){
   const totB=sum(Object.values(bp),x=>x), pT=totB>0?tot/totB*100:(tot>0?101:0);
   const fila=n=>{ const g=gp[n]||0,b=bp[n]||0,p=b>0?g/b*100:(g>0?101:0);
     return `<div style="margin-bottom:10px"><div class="item" style="padding:0"><div class="t" style="font-size:14px">${esc(n)}</div><div class="s">${b>0?fmt(g)+' / '+fmt(b):fmt(g)}</div></div>${barra(p,null,8)}</div>`; };
-  return `<div class="card">${navMes('Personal')}${donaIgual(ls,tot)}</div>
+  return hero('Personal · '+tituloMes(mesVista()),tot,totB>0?[Math.round(pT)+'% of budget','Budget '+fmt(totB)]:['No budget set'])+`<div class="card">${navMes('Personal')}${donaIgual(ls,tot)}</div>
   ${homeBtns()}
   <div class="card" style="margin-top:18px"><div class="h"><h2>Personal budget (monthly)</h2><button class="btn sm" onclick="formPresPers()">${totB>0?'Edit':'Set budget'}</button></div>
     ${totB>0?`<div class="item" style="padding:0"><div class="s">${fmt(tot)} of ${fmt(totB)}</div><div class="amt" style="color:${colorPct(pT)}">${Math.round(pT)}%</div></div>${barra(pT,null,14)}<div style="height:10px"></div>`:''}
@@ -1392,7 +1420,7 @@ function filaBudget(o,compact){
   </div>`;
   return `<div class="card" onclick="${click}" style="cursor:pointer;border-left:5px solid ${col}">
     <div class="item" style="padding:0"><div><div class="t">${dot}${esc(o.nombre)}</div>${o.estado!=='activa'?`<div class="s"><span class="tag p">${STATUS_LBL[o.estado]||o.estado}</span></div>`:''}</div>
-      <div class="amt" style="color:${r.total>0?colorPct(r.pct):'var(--mut)'}">${r.total>0?pctTxt(r):'No budget'}</div></div>
+      ${r.total>0?ring(r.pct,colorPct(r.pct),pctTxt(r)):'<div class="amt" style="color:var(--mut)">No budget</div>'}</div>
     ${barra(r.pct)}
     <div class="s" style="margin-top:5px">${r.total>0?`${fmt(r.gast)} of ${fmt(r.total)}`:`${fmt(r.gast)} spent`}</div>
   </div>`;
@@ -1785,6 +1813,21 @@ async function descargar(blob,nombre){
   document.body.appendChild(a); a.click();
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
 }
+
+const hero=(label,v,pills)=>`<div class="hero"><div class="hl">${label}</div><div class="hv"><small>RD$</small><span class="cnt" data-v="${v}">${fmtN(v)}</span></div><div class="hp">${pills.map(p=>`<span>${p}</span>`).join('')}</div></div>`;
+function animar(){ document.querySelectorAll('.cnt').forEach(el=>{ const v=+el.dataset.v, t0=performance.now(); const st=t=>{ const k=Math.min(1,(t-t0)/700), e=1-Math.pow(1-k,3); el.textContent=fmtN(v*e); if(k<1) requestAnimationFrame(st); }; requestAnimationFrame(st); }); }
+const ring=(p,col,txt)=>{ const r=19,c=2*Math.PI*r,d=c*Math.min(100,Math.max(0,p))/100; return `<div style="position:relative;width:54px;height:54px;flex:none"><svg viewBox="0 0 48 48" width="54" height="54"><circle cx="24" cy="24" r="${r}" fill="none" stroke="#eceef0" stroke-width="5"/><circle class="rg" cx="24" cy="24" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 24 24)" style="--c:${c.toFixed(1)}"/></svg><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${col}">${txt}</div></div>`; };
+{ const t0=toast; window.toast=function(m,...a){ if(m==='Saved'){ try{navigator.vibrate&&navigator.vibrate(15)}catch(e){} } return t0(m,...a); }; }
+/* gestos */
+{ let x0,y0,t0,sc=0,body=0;
+  document.addEventListener('touchstart',e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; t0=Date.now(); sc=window.scrollY; body=e.target.closest&&e.target.closest('#sheetBody')?$('#sheetBody').scrollTop:-1; },{passive:true});
+  document.addEventListener('touchend',e=>{ const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0, dt=Date.now()-t0;
+    if(!$('#sheet').hidden){ if(body===0&&dy>110&&Math.abs(dx)<60&&dt<700) cerrar(); return; }
+    if(!$('#dlg').hidden||$('#app').hidden) return;
+    if(e.target.closest&&e.target.closest('input,select,textarea,table,.drop')) return;
+    if(Math.abs(dx)>85&&Math.abs(dy)<45&&dt<500){ const o=TABS.map(x=>x[0]), i=o.indexOf(S.tab); if(i>=0){ const n=o[i+(dx<0?1:-1)]; if(n) ir(n); } }
+    else if(sc<=0&&dy>120&&Math.abs(dx)<60&&dt<900&&y0<260){ recargar(); }
+  },{passive:true}); }
 function fabTog(v){ const w=$('#fabw'); w.classList.toggle('open',typeof v==='boolean'?v:!w.classList.contains('open')); }
 function initFab(){
   $('#fabw').innerHTML=`<div class="fm">
