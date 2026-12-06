@@ -92,6 +92,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .cal .d{background:#fff;border:1px solid var(--bd);border-radius:8px;min-height:54px;padding:4px 5px;font-size:13px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
 .cal .d .c{font-size:11px;font-weight:600;text-align:right}
 .cal .d.full{background:#d3f1e1;border-color:#b2dfc7}.cal .d.part{background:#fff4c9;border-color:#f0e0a0}.cal .d.red{background:#fcd6d6;border-color:#efb0b0}
+.cal .d.sel{box-shadow:0 0 0 2px var(--pri)}
 .cal .d.hoy{outline:2px solid var(--pri);outline-offset:-1px}
 .cal .d.vac{background:none;border:0;cursor:default}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -467,36 +468,60 @@ function verCat(tipo,enc,d1,d2){ const n=decodeURIComponent(enc); verGastos({tip
 function verGastos(f){ S.f={tipo:'',obra:'',partida:'',desde:'',hasta:'',q:'',...f}; ir('gastos'); }
 
 /* ---------- Expenses ---------- */
-function gastosFiltrados(){
+function gastosFiltrados(sinFechas){
   const f=S.f, q=f.q.toLowerCase();
-  return S.gastos.filter(g=>(!f.tipo||g.tipo===f.tipo)&&(!f.obra||g.obra_id===f.obra)&&(!f.partida||(f.partida==='__none'?!g.partida:g.partida===f.partida))&&(!f.desde||g.fecha>=f.desde)&&(!f.hasta||g.fecha<=f.hasta)
+  return S.gastos.filter(g=>(!f.tipo||g.tipo===f.tipo)&&(!f.obra||g.obra_id===f.obra)&&(!f.partida||(f.partida==='__none'?!g.partida:g.partida===f.partida))&&(sinFechas||((!f.desde||g.fecha>=f.desde)&&(!f.hasta||g.fecha<=f.hasta)))
     &&(!q||[g.descripcion,g.suplidor,g.ncf,g.rnc,g.partida].join(' ').toLowerCase().includes(q)));
 }
+const abrevM=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1000?(v/1000).toFixed(v>=1e4?0:1)+'k':String(Math.round(v));
+function setGv(v){ S.gv=v; if(v==='cal'&&!S.gcm) S.gcm=hoy().slice(0,7); render(); }
+function mesGc(k){ const [y,m]=S.gcm.split('-').map(Number); S.gcm=ymd(new Date(y,m-1+k,1)).slice(0,7); S.gdia=''; render(); }
+function diaGc(f){ S.gdia=(S.gdia===f?'':f); render(); if(S.gdia) setTimeout(()=>$('#gdia')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
+function vGastosCal(){
+  const m=S.gcm||hoy().slice(0,7), [y,mm]=m.split('-').map(Number);
+  const off=(new Date(y,mm-1,1).getDay()+6)%7, nd=new Date(y,mm,0).getDate();
+  const gs=gastosFiltrados(true).filter(g=>g.fecha&&g.fecha.startsWith(m));
+  const por={}; gs.forEach(g=>{ por[g.fecha]=(por[g.fecha]||0)+Number(g.monto_total||0); });
+  const max=Math.max(0,...Object.values(por)), tot=sum(gs,g=>Number(g.monto_total||0)), dias=Object.keys(por).length;
+  let cel=['M','T','W','T','F','S','S'].map(d=>`<div class="wd">${d}</div>`).join('');
+  for(let i=0;i<off;i++) cel+='<div class="d vac"></div>';
+  for(let d=1;d<=nd;d++){
+    const f=`${m}-${String(d).padStart(2,'0')}`, v=por[f]||0, a=v?(0.18+0.62*v/max):0;
+    cel+=`<div class="d ${f===hoy()?'hoy':''} ${f===S.gdia?'sel':''}" style="${v?`background:rgba(142,197,252,${a.toFixed(2)});border-color:#b9d9fb`:''}" onclick="diaGc('${f}')"><span>${d}</span><span class="c">${v?abrevM(v):''}</span></div>`;
+  }
+  const titulo=new Date(y,mm-1,15).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const sel=S.gdia&&S.gdia.startsWith(m)?gs.filter(g=>g.fecha===S.gdia):null;
+  return `<div class="card"><div class="h"><button class="btn sm sec" onclick="mesGc(-1)">‹</button><div style="text-align:center"><h2>${titulo}</h2><div class="s">${fmt(tot)} · ${dias} day${dias===1?'':'s'} with expenses</div></div><button class="btn sm sec" onclick="mesGc(1)">›</button></div>
+    <div class="cal">${cel}</div><div class="s" style="margin-top:8px">Tap a day to see its expenses. Uses the Type, Project, Category and Search filters.</div></div>
+  ${S.gdia&&sel?`<div class="card" id="gdia" style="scroll-margin-top:70px"><div class="h"><h2>${fecha(S.gdia)}</h2><div class="amt">${fmt(sum(sel,g=>Number(g.monto_total||0)))}</div></div></div>${sel.length?listaGastos(sel):'<div class="empty">No expenses this day.</div>'}`:''}`;
+}
 function limpiarFiltros(){ S.f={tipo:'',obra:'',partida:'',desde:'',hasta:'',q:''}; render(); }
-function setF(k,v){ S.f[k]=v; if(k==='tipo'&&v==='personal') S.f.obra=''; $('#glist').innerHTML=listaGastos(); }
+function setF(k,v){ S.f[k]=v; if(k==='tipo'&&v==='personal') S.f.obra=''; if(S.gv==='cal') render(); else $('#glist').innerHTML=listaGastos(); }
 function vGastos(){
   const f=S.f;
-  return `
+  const cal=S.gv==='cal';
+  return seg([['lista','List'],['cal','Calendar']],S.gv||'lista','setGv')+`
   <div class="card">
     <div class="row">
       <div><label>Type</label><select onchange="setF('tipo',this.value)"><option value="">All</option><option value="obra" ${f.tipo==='obra'?'selected':''}>Project</option><option value="personal" ${f.tipo==='personal'?'selected':''}>Personal</option></select></div>
       <div><label>Project</label><select onchange="setF('obra',this.value)">${obraOpts(f.obra,'All')}</select></div>
     </div>
     <div class="row"><div><label>Category</label><select onchange="setF('partida',this.value)"><option value="">All</option><option value="__none" ${f.partida==='__none'?'selected':''}>Sin categoría</option>${[...new Set([...S.partidas.map(p=>p.nombre),...S.gastos.map(g=>g.partida).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(n=>`<option value="${esc(n)}" ${f.partida===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
-    <div class="row">
+    <div class="row" ${cal?'hidden':''}>
       <div><label>From</label><input type="date" value="${f.desde}" onchange="setF('desde',this.value)"></div>
       <div><label>To</label><input type="date" value="${f.hasta}" onchange="setF('hasta',this.value)"></div>
     </div>
     <label>Search</label><input type="search" placeholder="Supplier, NCF, description…" value="${esc(f.q)}" oninput="setF('q',this.value)">
     ${(f.tipo||f.obra||f.partida||f.desde||f.hasta||f.q)?`<div style="margin-top:8px"><button class="btn sm sec" onclick="limpiarFiltros()">Clear filters</button></div>`:''}
   </div>
+  ${cal?vGastosCal():''}
   <div class="row" style="margin-bottom:10px"><button class="btn" onclick="formGasto()">+ New expense</button>${S.borradores.length?`<button class="btn sec" onclick="abrirBorradores()">Drafts (${S.borradores.length})</button>`:''}</div>
   <div class="row" style="margin-bottom:12px"><button class="btn sec" onclick="exportarFiltrado('pdf')">PDF · Internal</button><button class="btn sec" onclick="exportarFiltrado('xlsx')">Excel · Internal</button></div>
   <div class="row" style="margin-bottom:12px"><button class="btn sec" onclick="exportarFiltrado('pdf','acc')">PDF · Accounting</button><button class="btn sec" onclick="exportarFiltrado('xlsx','acc')">Excel · Accounting</button></div>
-  <div id="glist">${listaGastos()}</div>`;
+  ${cal?'':`<div id="glist">${listaGastos()}</div>`}`;
 }
-function listaGastos(){
-  const gs=gastosFiltrados();
+function listaGastos(arr){
+  const gs=arr||gastosFiltrados();
   return gs.map(g=>`<div class="card item" onclick="formGasto('${g.id}')">
     <div><div class="t">${esc(g.suplidor||g.descripcion||'(no supplier)')}</div>
       <div class="s">${fecha(g.fecha)}${g.suplidor&&g.descripcion?' · '+esc(g.descripcion):''}</div>
