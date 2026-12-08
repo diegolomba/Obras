@@ -1032,7 +1032,7 @@ function gruposT(ts,btn){
   return Object.keys(g).sort((a,b)=>(a==='')-(b==='')||nom(a).localeCompare(nom(b),'es',{sensitivity:'base'})).map(k=>{
     const its=g[k].sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99'))), nm=nom(k);
     const col=!k?GRIS:modo==='emp'?PAL[hashN(k)%PAL.length]:colorObra(k);
-    const sub=modo==='emp'?[...new Set(its.map(t=>t.obra_id?nomObra(t.obra_id):'General'))].join(' · '):[...new Set(its.map(t=>t.encargado).filter(Boolean))].join(' · ');
+    const sub=modo==='emp'?[...new Set(its.map(t=>t.obra_id?nomObra(t.obra_id):'General'))].join(' · '):'';
     return `<div class="card"><div class="gh"><span class="av" style="background:${col}">${esc(nm.trim().charAt(0).toUpperCase())}</span><div style="min-width:0"><div class="t">${esc(nm)}</div>${sub?`<div class="s" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</div>`:''}</div><span class="cn">${its.length}</span></div>${its.map(t=>filaT(t,btn)).join('')}</div>`;
   }).join('');
 }
@@ -1127,7 +1127,7 @@ async function guardarTareaRapida(){
   S.tareas.push(data); cerrar(); S.quiet=1; render(); toast('Saved');
 }
 /* ---------- Enviar plan por WhatsApp ---------- */
-const fh=h=>{ if(!h) return ''; const [H,M]=String(h).split(':').map(Number); return `${H%12||12}:${String(M||0).padStart(2,'0')} ${H<12?'a. m.':'p. m.'}`; };
+const fh=h=>{ if(!h) return ''; const [H,M]=String(h).split(':').map(Number); return `${H%12||12}:${String(M||0).padStart(2,'0')} ${H<12?'AM':'PM'}`; };
 const telWA=t=>{ const d=String(t||'').replace(/\D/g,''); return d.length===10?'1'+d:d; };
 function contactoDe(nombre){ const e=S.empleados.find(x=>x.nombre===nombre); if(e) return {nombre:e.apodo||e.nombre.split(' ')[0],tel:telWA(e.telefono)}; const p=S.suplidores.find(x=>x.nombre===nombre); if(p) return {nombre:p.apodo||p.nombre.split(' ')[0],tel:telWA(p.telefono)}; return {nombre:(nombre||'').split(' ')[0],tel:''}; }
 function mensajePlan(enc,f){
@@ -1135,10 +1135,10 @@ function mensajePlan(enc,f){
   const dia=new Date(f+'T12:00').toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long'});
   let m=`Hola ${c.nombre}, este es tu plan:`;
   ts.forEach(t=>{
-    m+=`\n\n*Proyecto: ${t.obra_id?nomObra(t.obra_id):'General'}*\nFecha y hora: ${dia}${t.hora_inicio?', '+fh(t.hora_inicio):''}\nTarea: ${t.texto}`+(t.notas?`\nNotas: ${t.notas}`:'');
+    m+=`\n\n*Proyecto: ${t.obra_id?nomObra(t.obra_id):'General'}*\nFecha: ${dia}${t.hora_inicio?`\nHora: ${fh(t.hora_inicio)}`:''}\nTarea: ${t.texto}`+(t.notas?`\nNotas: ${t.notas}`:'');
     const subs=subsDe(t.id).filter(x=>!x.hecho); if(subs.length) m+=`\nPasos:`+subs.map(x=>`\n- ${x.texto}`).join('');
   });
-  return m+'\n\nAvísame cuando termines.';
+  return m+'\n\nEnvíame fotos y videos y avísame cuando termines, por favor. Gracias.';
 }
 function formEnviarPlan(f){
   const pers=[...new Set(pendientes().filter(t=>t.fecha_limite===f&&t.encargado).map(t=>t.encargado))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
