@@ -2042,8 +2042,8 @@ function initFab(){
     ['scanmulti','Multiple',1,`<input type="file" accept="image/*" multiple hidden onchange="fabTog(false);escanearVarias(this)">`,''],
     ['receipt','Expense',2,'',"fabTog(false);formGasto()"],
     ['note','Task',3,'',"fabTog(false);formTareaRapida(S.tab==='notas'&&S.tv==='man'?manana():hoy())"]];
-  const R=195, ang=[4,27,50,73];
-  $('#fabw').innerHTML=it.map(([ic_,l,i,inp,act])=>{ const a=ang[i]*Math.PI/180, x=(-R*Math.sin(a)).toFixed(0), y=(-R*Math.cos(a)-14).toFixed(0), pl=i>=2?' plus':'';
+  const R=200, ang=[0,21.9,46.6,71.2];
+  $('#fabw').innerHTML=it.map(([ic_,l,i,inp,act])=>{ const a=ang[i]*Math.PI/180, x=(-R*Math.sin(a)+12).toFixed(0), y=(-R*Math.cos(a)-24).toFixed(0), pl=i>=2?' plus':'';
     return inp?`<label class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" aria-label="${l}">${ic(ic_,22)}${inp}<span>${l}</span></label>`
       :`<button class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" onclick="${act}" aria-label="${l}">${ic(ic_,22)}<span>${l}</span></button>`; }).join('')+
     `<button class="fb" onclick="fabTog()" aria-label="Add">${ic('plus',28)}</button>`;
