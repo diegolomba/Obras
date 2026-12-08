@@ -96,7 +96,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .cal .d.hoy{outline:2px solid var(--pri);outline-offset:-1px}
 .cal .d.vac{background:none;border:0;cursor:default}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.chips button{border:1px solid var(--bd);background:#fff;border-radius:16px;padding:7px 11px;font-size:13px;color:var(--tx)}
+.chips button{border:1px solid #e3e7e5;background:#fff;border-radius:20px;padding:0 16px;height:38px;line-height:36px;font-size:14px;font-weight:600;color:var(--tx);white-space:nowrap;flex:none}
 .chips button.on{color:#fff;background:var(--pri);border-color:var(--pri)}
 .dia{padding:10px 0;border-bottom:1px solid var(--bd)}
 #login{max-width:380px;margin:12vh auto;padding:20px}
@@ -216,6 +216,8 @@ nav button{position:relative}
 .gh .cn{margin-left:auto;font-weight:700;color:var(--mut)}
 .sec{font-size:13px;font-weight:700;color:var(--mut);margin:16px 4px 8px;display:flex;align-items:center;gap:8px}
 .sec.late{color:#c27272}.sec b{background:#e8ecea;border-radius:10px;padding:1px 8px;font-size:12px;color:var(--tx)}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:0 -14px 10px;padding:2px 14px;scrollbar-width:none}.chips.scroll::-webkit-scrollbar{display:none}
+.chips button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 </style>
 </head>
 <body>
@@ -1002,7 +1004,7 @@ function abrirDesdeDia(id){ S.desdeDia=true; abrirTarea(id); }
 function filaT(t,btn){
   const late=!t.hecho&&t.fecha_limite&&t.fecha_limite<hoy();
   const dias=late?Math.round((new Date(hoy())-new Date(t.fecha_limite))/864e5):0;
-  const meta=[t.obra_id?`<span><i class="dt" style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:'', t.encargado?`<span>${ic('users',12)} ${esc(t.encargado)}</span>`:'', late?`<span class="vencida">${dias} day${dias>1?'s':''} late</span>`:'', subsDe(t.id).length?`<span>${ic('check',12)} ${subsDe(t.id).filter(x=>x.hecho).length}/${subsDe(t.id).length}</span>`:''].filter(Boolean).join('');
+  const meta=[t.hora_inicio?`<span><b>${fh(t.hora_inicio)}</b></span>`:'', t.obra_id?`<span><i class="dt" style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:'', t.encargado?`<span>${ic('users',12)} ${esc(t.encargado)}</span>`:'', late?`<span class="vencida">${dias} day${dias>1?'s':''} late</span>`:'', subsDe(t.id).length?`<span>${ic('check',12)} ${subsDe(t.id).filter(x=>x.hecho).length}/${subsDe(t.id).length}</span>`:''].filter(Boolean).join('');
   return `<div class="tk ${t.hecho?'done':''}"><button class="ck" onclick="hecharT(this,'${t.id}',${!t.hecho})" aria-label="Done">${ic('check',16)}</button>
     <div class="tx" onclick="abrirDesdeDia('${t.id}')"><div class="tt">${esc(t.texto)}</div>${meta?`<div class="mt">${meta}</div>`:''}</div>
     ${btn&&!t.hecho?`<button class="mv" onclick="moverT('${t.id}','${btn[1]}')">${btn[0]}</button>`:''}</div>`;
@@ -1012,7 +1014,7 @@ function gruposT(ts,btn){
   ts.forEach(t=>{ const k=modo==='emp'?(t.encargado||''):(t.obra_id||''); (g[k]=g[k]||[]).push(t); });
   const nom=k=>modo==='emp'?(k||'Unassigned'):(k?nomObra(k):'General');
   return Object.keys(g).sort((a,b)=>(a==='')-(b==='')||nom(a).localeCompare(nom(b),'es',{sensitivity:'base'})).map(k=>{
-    const its=g[k], nm=nom(k);
+    const its=g[k].sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99'))), nm=nom(k);
     const col=!k?GRIS:modo==='emp'?PAL[hashN(k)%PAL.length]:colorObra(k);
     const sub=modo==='emp'?[...new Set(its.map(t=>t.obra_id?nomObra(t.obra_id):'General'))].join(' · '):[...new Set(its.map(t=>t.encargado).filter(Boolean))].join(' · ');
     return `<div class="card"><div class="gh"><span class="av" style="background:${col}">${esc(nm.trim().charAt(0).toUpperCase())}</span><div style="min-width:0"><div class="t">${esc(nm)}</div>${sub?`<div class="s" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</div>`:''}</div><span class="cn">${its.length}</span></div>${its.map(t=>filaT(t,btn)).join('')}</div>`;
@@ -1024,7 +1026,7 @@ function seccionesT(secs){
 }
 function barraT(f){
   return `${seg([['obra','By project'],['emp','By person']],S.tg||'obra','setTg')}
-  <div class="row" style="margin-bottom:10px"><button class="btn" onclick="formTareaRapida('${f}')">+ Task</button></div>`;
+  <div class="row" style="margin-bottom:10px"><button class="btn" onclick="formTareaRapida('${f}')">+ Task</button><button class="btn sec" onclick="formEnviarPlan('${f}')">Send plan</button></div>`;
 }
 function vHoy(){
   const h=hoy(), m=manana(), pen=pendientes();
@@ -1066,7 +1068,7 @@ function vListas(){
   const f=S.fn||'todas';
   const ns=S.notas.filter(n=>f==='todas'||(f==='gen'?!n.obra_id:n.obra_id===f)).sort((a,b)=>String(b.creado).localeCompare(String(a.creado)));
   const chip=(k,l)=>`<button class="${f===k?'on':''}" onclick="S.fn='${k}';render()">${l}</button>`;
-  return `<div class="chips" style="margin:0 0 10px;flex-wrap:nowrap;overflow-x:auto">${chip('todas','All')}${chip('gen','General')}${S.obras.filter(o=>o.estado!=='terminada').map(o=>chip(o.id,esc(o.nombre))).join('')}</div>
+  return `<div class="chips scroll">${chip('todas','All')}${chip('gen','General')}${S.obras.filter(o=>o.estado!=='terminada').map(o=>chip(o.id,esc(o.nombre))).join('')}</div>
   <div class="row" style="margin-bottom:10px"><button class="btn" onclick="nuevaNota()">+ New list</button></div>
   ${ns.map(n=>{ const ts=tareasDe(n.id), hechas=ts.filter(t=>t.hecho).length, pen=ts.filter(t=>!t.hecho);
     const prox=pen.filter(t=>t.fecha_limite).map(t=>t.fecha_limite).sort()[0], pct=ts.length?hechas/ts.length*100:0;
@@ -1087,7 +1089,8 @@ function formTareaRapida(f){
   const emps=S.empleados.filter(e=>e.activo), gen=S.notas.find(n=>!n.obra_id)||S.notas[0];
   abrir(`<h2>New task</h2>
   <label>Task</label><input id="q_txt" placeholder="What needs to be done?">
-  <div class="row"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Project</label><select id="q_obra">${obraOpts('','— None —')}</select></div></div>
+  <div class="row"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Start time</label><input type="time" id="q_hora"></div></div>
+  <label>Project</label><select id="q_obra">${obraOpts('','— None —')}</select>
   <label>Assigned to</label><select id="q_enc"><option value="">— None —</option>${emps.map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</select>
   <label>List</label><select id="q_nota">${S.notas.map(n=>`<option value="${n.id}" ${n===gen?'selected':''}>${esc(n.titulo||'(untitled)')}</option>`).join('')}<option value="__nueva" ${S.notas.length?'':'selected'}>+ New "General" list</option></select>
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarTareaRapida()">Add</button></div>`);
@@ -1101,10 +1104,48 @@ async function guardarTareaRapida(){
     if(error) return toast('Error: '+error.message);
     S.notas.push(data); nid=data.id;
   }
-  const d={nota_id:nid,texto,encargado:$('#q_enc').value||null,fecha_limite:$('#q_fecha').value||null,obra_id:$('#q_obra').value||null,orden:tareasDe(nid).length};
+  const d={nota_id:nid,texto,encargado:$('#q_enc').value||null,fecha_limite:$('#q_fecha').value||null,obra_id:$('#q_obra').value||null,hora_inicio:$('#q_hora').value||null,orden:tareasDe(nid).length};
   const {data,error}=await sb.from('tareas').insert(d).select().single();
   if(error) return toast('Error: '+error.message);
   S.tareas.push(data); cerrar(); S.quiet=1; render(); toast('Saved');
+}
+/* ---------- Enviar plan por WhatsApp ---------- */
+const fh=h=>{ if(!h) return ''; const [H,M]=String(h).split(':').map(Number); return `${H%12||12}:${String(M||0).padStart(2,'0')} ${H<12?'a. m.':'p. m.'}`; };
+const telWA=t=>{ const d=String(t||'').replace(/\D/g,''); return d.length===10?'1'+d:d; };
+function contactoDe(nombre){ const e=S.empleados.find(x=>x.nombre===nombre); if(e) return {nombre:e.apodo||e.nombre.split(' ')[0],tel:telWA(e.telefono)}; const p=S.suplidores.find(x=>x.nombre===nombre); if(p) return {nombre:p.apodo||p.nombre.split(' ')[0],tel:telWA(p.telefono)}; return {nombre:(nombre||'').split(' ')[0],tel:''}; }
+function mensajePlan(enc,f){
+  const c=contactoDe(enc), ts=pendientes().filter(t=>t.encargado===enc&&t.fecha_limite===f);
+  const g={}; ts.forEach(t=>{ (g[t.obra_id||''] =g[t.obra_id||'']||[]).push(t); });
+  const dia=new Date(f+'T12:00').toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long'});
+  let m=`Hola ${c.nombre}, tu plan para ${f===hoy()?'hoy':f===manana()?'mañana':''} ${dia}:`.replace(/  +/g,' ');
+  Object.keys(g).sort((a,b)=>(a==='')-(b==='')).forEach(k=>{
+    const its=g[k].sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99'))), ini=its.find(t=>t.hora_inicio)?.hora_inicio;
+    m+=`\n\nProyecto: ${k?nomObra(k):'General'}`+(ini?`\nHora de inicio: ${fh(ini)}`:'')+`\nTareas:`;
+    its.forEach((t,i)=>{ m+=`\n${i+1}. ${t.texto}${t.hora_inicio&&t.hora_inicio!==ini?` (${fh(t.hora_inicio)})`:''}`; subsDe(t.id).filter(x=>!x.hecho).forEach(x=>{ m+=`\n   - ${x.texto}`; }); });
+  });
+  return m+'\n\nAvísame cuando termines.';
+}
+function formEnviarPlan(f){
+  const pers=[...new Set(pendientes().filter(t=>t.fecha_limite===f&&t.encargado).map(t=>t.encargado))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
+  S.planF=f; S.planP=pers; S.planQ=null; S.planOk={};
+  abrir(`<h2>Send plan</h2><div class="s" style="margin-bottom:8px">${new Date(f+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}. WhatsApp opens with the message ready, one person at a time.</div>
+  ${pers.length?`<div id="planL">${listaPlan()}</div>`:'<div class="empty">No tasks with an assigned person on this day.</div>'}
+  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Close</button>${pers.length?'<button class="btn" id="planGo" onclick="enviarPlan()">Send to selected</button>':''}</div>`);
+}
+function listaPlan(){
+  return S.planP.map((n,i)=>{ const c=contactoDe(n), k=pendientes().filter(t=>t.encargado===n&&t.fecha_limite===S.planF).length, ok=S.planOk[n];
+    return `<label class="asis" style="margin:0"><input type="checkbox" id="pl_${i}" ${c.tel?'checked':'disabled'} style="width:22px;height:22px;margin:0">
+      <div class="nm"><div class="t">${esc(n)}</div><div class="s">${k} task${k>1?'s':''}${c.tel?'':' · no phone saved'}</div></div>${ok?`<span class="tag" style="background:#d3f1e1">Sent</span>`:''}</label>`; }).join('');
+}
+function abrirWA(n){
+  const c=contactoDe(n); if(!c.tel) return toast('No phone for '+n);
+  window.open('https://wa.me/'+c.tel+'?text='+encodeURIComponent(mensajePlan(n,S.planF)),'_blank'); S.planOk[n]=1;
+}
+function enviarPlan(){
+  if(!S.planQ){ S.planQ=S.planP.filter((n,i)=>$('#pl_'+i)?.checked); if(!S.planQ.length) return toast('Select at least one person'); }
+  const n=S.planQ.shift(); abrirWA(n);
+  $('#planL').innerHTML=listaPlan();
+  const b=$('#planGo'); if(S.planQ.length){ b.textContent='Send next: '+S.planQ[0]; } else { b.textContent='Done'; b.onclick=cerrar; }
 }
 function bannerTareas(){
   const late=vencidas().length, hoyN=pendientes().filter(t=>t.fecha_limite===hoy()).length;
@@ -1199,7 +1240,8 @@ function abrirTarea(id){
     ${S.suplidores.length?`<optgroup label="Suppliers">${S.suplidores.map(s=>`<option ${s.nombre===t.encargado?'selected':''}>${esc(s.nombre)}</option>`).join('')}</optgroup>`:''}
     <option value="__otro" ${otro?'selected':''}>Other</option></select>
   <input id="t_enc2" style="margin-top:6px" placeholder="Name" value="${otro?esc(t.encargado):''}" ${otro?'':'hidden'}>
-  <div class="row"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Project</label><select id="t_obra">${obraOpts(t.obra_id)}</select></div></div>
+  <div class="row"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Start time</label><input type="time" id="t_hora" value="${t.hora_inicio||''}"></div></div>
+  <label>Project</label><select id="t_obra">${obraOpts(t.obra_id)}</select>
   ${bloqueFotos()}
   <div class="h" style="margin-top:16px"><h2>Subtasks</h2></div>
   <div id="sublist">${listaSubs(id)}</div>
@@ -1230,7 +1272,7 @@ async function borrarSub(id){
 async function guardarTarea(){
   const t=S.tareas.find(x=>x.id===S.tareaId); if(!t) return;
   const enc=$('#t_enc').value==='__otro' ? $('#t_enc2').value.trim() : $('#t_enc').value;
-  const d={texto:$('#t_txt').value.trim()||t.texto, encargado:enc||null, fecha_limite:$('#t_fecha').value||null, obra_id:$('#t_obra').value||null, fotos:S.fotosTmp};
+  const d={texto:$('#t_txt').value.trim()||t.texto, encargado:enc||null, fecha_limite:$('#t_fecha').value||null, hora_inicio:$('#t_hora').value||null, obra_id:$('#t_obra').value||null, fotos:S.fotosTmp};
   const hecho=$('#t_hecho').checked;
   await limpiarFotos(t.fotos, d.fotos);
   const {error}=await sb.from('tareas').update(d).eq('id',t.id);
