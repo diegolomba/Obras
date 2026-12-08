@@ -1098,8 +1098,8 @@ function vListas(){
       ${!ts.length&&n.contenido?`<div class="prev">${esc(n.contenido.slice(0,140))}${n.contenido.length>140?'…':''}</div>`:''}</div>`; }).join('') || '<div class="empty">No lists yet.</div>'}`;
 }
 function vNotas(){
-  const v=S.tv||'hoy';
-  return seg([['hoy','Today'],['man','Tomorrow'],['cal','Calendar'],['listas','Lists']],v,'setTv')+({hoy:vHoy,man:vMan,cal:vCalT,listas:vListas})[v]();
+  const v=['hoy','man','cal'].includes(S.tv)?S.tv:'hoy';
+  return seg([['hoy','Today'],['man','Tomorrow'],['cal','Calendar']],v,'setTv')+({hoy:vHoy,man:vMan,cal:vCalT})[v]();
 }
 function formTareaRapida(f){
   const emps=S.empleados.filter(e=>e.activo);
