@@ -1102,21 +1102,21 @@ function vNotas(){
   return seg([['hoy','Today'],['man','Tomorrow'],['cal','Calendar'],['listas','Lists']],v,'setTv')+({hoy:vHoy,man:vMan,cal:vCalT,listas:vListas})[v]();
 }
 function formTareaRapida(f){
-  const emps=S.empleados.filter(e=>e.activo), gen=S.notas.find(n=>!n.obra_id)||S.notas[0];
+  const emps=S.empleados.filter(e=>e.activo);
   abrir(`<h2>New task</h2>
   <label>Task</label><input id="q_txt" placeholder="What needs to be done?">
   <div class="row top"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Start time</label><input type="time" id="q_hora"></div></div>
   <label>Project</label><select id="q_obra">${obraOpts('','— None —')}</select>
-  <label>Assigned to</label><select id="q_enc"><option value="">— None —</option>${emps.map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</select>
-  <label>List</label><select id="q_nota">${S.notas.map(n=>`<option value="${n.id}" ${n===gen?'selected':''}>${esc(n.titulo||'(untitled)')}</option>`).join('')}<option value="__nueva" ${S.notas.length?'':'selected'}>+ New "General" list</option></select>
+  <label>Assigned to</label><select id="q_enc"><option value="">— None —</option>${emps.length?`<optgroup label="Employees">${emps.map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</optgroup>`:''}${S.suplidores.length?`<optgroup label="Suppliers">${S.suplidores.map(p=>`<option>${esc(p.nombre)}</option>`).join('')}</optgroup>`:''}</select>
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarTareaRapida()">Add</button></div>`);
   setTimeout(()=>$('#q_txt')?.focus(),350);
 }
 async function guardarTareaRapida(){
   const texto=$('#q_txt').value.trim(); if(!texto) return toast('Write the task');
-  let nid=$('#q_nota').value;
-  if(nid==='__nueva'){
-    const {data,error}=await sb.from('notas').insert({titulo:'General',contenido:'',empresa:S.emp}).select().single();
+  const obra=$('#q_obra').value||null;
+  let nota=S.notas.find(n=>obra?n.obra_id===obra:(!n.obra_id&&n.titulo==='General'))||(!obra?S.notas.find(n=>!n.obra_id):null), nid=nota?.id;
+  if(!nid){
+    const {data,error}=await sb.from('notas').insert({titulo:obra?nomObra(obra):'General',obra_id:obra,contenido:'',empresa:S.emp}).select().single();
     if(error) return toast('Error: '+error.message);
     S.notas.push(data); nid=data.id;
   }
