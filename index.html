@@ -82,7 +82,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .h{display:flex;justify-content:space-between;align-items:center;margin:2px 0 10px;gap:8px}.h h2{font-size:16px;margin:0}
 .fbar{display:flex;gap:8px;align-items:center;margin:0 0 10px}
 .fbar input{flex:1;margin:0;min-width:0}
-.fbtn{position:relative;flex:none;width:46px;height:46px;border-radius:14px;border:1px solid var(--bd);background:#fff;color:#7d8794;display:flex;align-items:center;justify-content:center;padding:0}
+.fbtn{position:relative;flex:none;width:46px;height:46px;border-radius:50%;border:1px solid var(--bd);background:#fff;color:#7d8794;display:flex;align-items:center;justify-content:center;padding:0}
 .fbtn.on{background:#dfeee6;color:#4b8a66;border-color:#c9e3d5}
 .fbtn i{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#f0a0a0;color:#fff;font:700 11px/18px -apple-system,sans-serif;text-align:center;padding:0 5px;font-style:normal}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;align-items:center}
@@ -150,8 +150,11 @@ main{padding:8px 14px calc(120px + env(safe-area-inset-bottom))}
 .seg{border-radius:24px;background:#e8ecea;padding:4px}
 .seg button{border-radius:20px;padding:9px 4px}
 .seg button.on{box-shadow:0 1px 4px rgba(0,0,0,.08)}
-input,select,textarea{border-radius:14px;border:1px solid #e3e7e5}
-select{border-radius:24px;padding-left:14px}
+input,select,textarea{border:1px solid #e3e7e5}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select{border-radius:24px;padding-left:14px}
+textarea{border-radius:18px;padding-left:14px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select{height:46px;min-height:46px}
+input[type=date],input[type=time]{height:46px;line-height:normal}
 .btn{border-radius:24px;padding:12px 18px}
 .btn.sec{background:#e8ecea}
 .tag{background:#e8ecea}
@@ -242,6 +245,16 @@ nav button{position:relative}
 #fabw .fi span{position:absolute;top:100%;margin-top:3px;font-size:11px;font-weight:700;color:var(--tx);white-space:nowrap}
 #fabw .fi.plus::after{content:"+";position:absolute;top:-3px;right:-3px;width:19px;height:19px;border-radius:50%;background:var(--accd);color:#fff;font:700 15px/18px -apple-system,sans-serif;text-align:center}
 #fabw .fm{display:none!important}
+.tcab{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.tsp{flex:1}
+.tc{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:#e8ecea;color:#6b747b;font:700 12px -apple-system,sans-serif;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;padding:0;transition:background .2s,transform .12s}
+.tc:active{transform:scale(.94)}
+.tc.on{background:#dfeee6;color:#4b8a66;box-shadow:inset 0 0 0 1.5px #c9e3d5}
+.tc.wa{color:#3f9e6b;background:#e3f3ea}
+.tsw{display:flex;background:#e8ecea;border-radius:23px;padding:3px;height:46px;box-sizing:border-box;align-items:center}
+.tsw button{border:0;background:transparent;color:#7d8794;font:700 11px -apple-system,sans-serif;height:40px;padding:0 10px;border-radius:20px}
+.tsw button.on{background:#fff;color:#4b8a66;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.tinfo{font-size:13px;color:#8a8f98;margin:2px 6px 10px}
 .ibrow{display:flex;gap:10px;margin-bottom:10px}
 .ib{width:52px;height:52px;border-radius:50%;border:0;background:#e8ecea;color:#5b646a;display:flex;align-items:center;justify-content:center;padding:0}
 .ib.wa{color:#34b36f}
@@ -654,10 +667,10 @@ function vGastos(){
   if(f.hasta) chips.push(['hasta','To '+fecha(f.hasta)]);
   const nF=chips.length;
   return seg([['lista','List'],['cal','Calendar']],S.gv||'lista','setGv')+`
-  <div class="fbar"><input type="search" placeholder="Search supplier, NCF, description…" value="${esc(f.q)}" oninput="setF('q',this.value)"><button class="fbtn ${nF?'on':''}" onclick="menuFiltros()" aria-label="Filters">${ic('filtro',22)}${nF?`<i>${nF}</i>`:''}</button></div>
+  <div class="fbar"><input type="search" placeholder="Search supplier, NCF, description…" value="${esc(f.q)}" oninput="setF('q',this.value)"><button class="fbtn ${nF?'on':''}" onclick="menuFiltros()" aria-label="Filters">${ic('filtro',22)}${nF?`<i>${nF}</i>`:''}</button><button class="fbtn" onclick="menuExportGastos()" aria-label="Export">${ic('export',22)}</button></div>
   ${nF?`<div class="fchips">${chips.map(([k,t])=>`<span class="fc">${esc(t)}<button onclick="quitarF('${k}')" aria-label="Remove">${ic('x',14)}</button></span>`).join('')}<button class="fclr" onclick="limpiarFiltros()">Clear</button></div>`:''}
   ${cal?vGastosCal():''}
-  <div class="row" style="margin-bottom:10px"><button class="btn" onclick="formGasto()">+ New expense</button><button class="btn sec" onclick="menuExportGastos()">${ic('export',16)} Export</button>${S.borradores.length?`<button class="btn sec" onclick="abrirBorradores()">Drafts (${S.borradores.length})</button>`:''}</div>
+  ${S.borradores.length?`<div class="row" style="margin-bottom:10px"><button class="btn sec" onclick="abrirBorradores()">Drafts (${S.borradores.length})</button></div>`:''}
   ${cal?'':`<div id="glist">${listaGastos()}</div>`}`;
 }
 function listaGastos(arr){
@@ -1062,16 +1075,21 @@ function seccionesT(secs){
   const h=secs.filter(x=>x.ts.length).map(x=>`<div class="tsec ${x.tag||''}">${x.titulo} <b>${x.ts.length}</b>${x.accion?`<button class="mv" style="margin-left:auto" onclick="${x.accion[1]}">${x.accion[0]}</button>`:''}</div>${gruposT(x.ts,x.btn)}`).join('');
   return h||'<div class="empty">Nothing planned here. Tap + Task to add one.</div>';
 }
-function barraT(f){
-  return `${seg([['obra','By project'],['emp','By person']],S.tg||'obra','setTg')}
-  <div class="ibrow"><button class="ib" onclick="formTareaRapida('${f}')" aria-label="New task">${ic('pluscircle',28)}</button><button class="ib wa" onclick="formEnviarPlan('${f}')" aria-label="Send plan on WhatsApp">${ic('wa',28)}</button></div>`;
+function infoT(t){ return `<div class="tinfo">${t}</div>`; }
+function fechaT(){ return S.tv==='man'?manana():S.tv==='cal'?(S.tcd||hoy()):hoy(); }
+function cabT(){
+  const v=['hoy','man','cal'].includes(S.tv)?S.tv:'hoy', g=S.tg||'obra';
+  const c=(k,l)=>`<button class="tc ${v===k?'on':''}" onclick="setTv('${k}')">${l}</button>`;
+  return `<div class="tcab">${c('hoy','TDY')}${c('man','TMR')}${c('cal','CAL')}<span class="tsp"></span>
+  <span class="tsw" role="group"><button class="${g==='obra'?'on':''}" onclick="setTg('obra')" aria-label="By project">PRJ</button><button class="${g==='emp'?'on':''}" onclick="setTg('emp')" aria-label="By person">PPL</button></span>
+  <button class="tc wa" onclick="formEnviarPlan('${fechaT()}')" aria-label="Send plan on WhatsApp">${ic('wa',24)}</button></div>`;
 }
 function vHoy(){
   const h=hoy(), m=manana(), pen=pendientes();
   const late=pen.filter(t=>t.fecha_limite&&t.fecha_limite<h), hoyT=pen.filter(t=>t.fecha_limite===h), sin=pen.filter(t=>!t.fecha_limite);
   const hechas=tareasTop().filter(t=>t.hecho&&t.fecha_limite===h);
   const n=late.length+hoyT.length, pers=new Set([...late,...hoyT].map(t=>t.encargado).filter(Boolean)).size;
-  return `<div class="s" style="margin:2px 4px 10px">${new Date().toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})} · ${n} to do${pers?` · ${pers} ${pers>1?'people':'person'}`:''}</div>${barraT(h)}
+  return `${infoT(new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+n+' to do'+(pers?' · '+pers+(pers>1?' people':' person'):''))}
   ${seccionesT([{titulo:'Overdue',tag:'late',ts:late,btn:['Tomorrow',m]},{titulo:'Today',ts:hoyT,btn:['Tomorrow',m]},{titulo:'Done today',ts:hechas}])}
   ${sin.length?`<div class="tsec">No date <b>${sin.length}</b><button class="mv" style="margin-left:auto" onclick="S.sinF=!S.sinF;S.quiet=1;render()">${S.sinF?'Hide':'Show'}</button></div>${S.sinF?gruposT(sin,['Today',h]):''}`:''}`;
 }
@@ -1079,7 +1097,7 @@ function vMan(){
   const h=hoy(), m=manana(), d2=sumaDias(m,1), pen=pendientes();
   const manT=pen.filter(t=>t.fecha_limite===m), carry=pen.filter(t=>t.fecha_limite&&t.fecha_limite<=h);
   const pers=new Set(manT.map(t=>t.encargado).filter(Boolean)).size;
-  return `<div class="s" style="margin:2px 4px 10px">${new Date(m+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})} · ${manT.length} planned${pers?` · ${pers} ${pers>1?'people':'person'}`:''}</div>${barraT(m)}
+  return `${infoT(new Date(m+'T12:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+manT.length+' planned'+(pers?' · '+pers+(pers>1?' people':' person'):''))}
   ${seccionesT([{titulo:'Tomorrow',ts:manT,btn:['+1 day',d2]},{titulo:'Still pending',tag:'late',ts:carry,btn:['Tomorrow',m],accion:['Move all to tomorrow',`moverTodas(${JSON.stringify(carry.map(t=>t.id)).replace(/"/g,"'")},'${m}')`]}])}`;
 }
 function mesTc(k){ const [y,m]=(S.tcm||hoy().slice(0,7)).split('-').map(Number); S.tcm=ymd(new Date(y,m-1+k,1)).slice(0,7); render(); }
@@ -1099,7 +1117,7 @@ function vCalT(){
   const ts=tareasTop().filter(t=>t.fecha_limite===sel).sort((a,b)=>(a.hecho-b.hecho));
   return `<div class="card"><div class="h"><button class="btn sm sec" onclick="mesTc(-1)">‹</button><h2>${titulo}</h2><button class="btn sm sec" onclick="mesTc(1)">›</button></div>
     <div class="cal">${cel}</div><div class="s" style="margin-top:8px">The number under each day is how many tasks are pending. Red means overdue.</div></div>
-  <div class="h" style="margin:14px 4px 8px"><h2>${new Date(sel+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}</h2></div>${barraT(sel)}
+  <div class="h" style="margin:14px 4px 8px"><h2>${new Date(sel+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}</h2></div>
   ${ts.length?gruposT(ts,['+1 day',sumaDias(sel,1)]):'<div class="empty">No tasks this day.</div>'}`;
 }
 function vListas(){
@@ -1121,7 +1139,7 @@ function vListas(){
 }
 function vNotas(){
   const v=['hoy','man','cal'].includes(S.tv)?S.tv:'hoy';
-  return seg([['hoy','Today'],['man','Tomorrow'],['cal','Calendar']],v,'setTv')+({hoy:vHoy,man:vMan,cal:vCalT})[v]();
+  S.tv=v; return cabT()+({hoy:vHoy,man:vMan,cal:vCalT})[v]();
 }
 function formTareaRapida(f){
   const emps=S.empleados.filter(e=>e.activo);
