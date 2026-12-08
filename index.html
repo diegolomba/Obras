@@ -22,7 +22,7 @@
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx);-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-header{position:sticky;top:0;background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 8px 10px;display:flex;justify-content:space-between;align-items:center;z-index:25;gap:4px;max-width:100vw;overflow:hidden}
+header{position:sticky;top:0;background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 8px 10px;display:flex;justify-content:space-between;align-items:center;z-index:12;gap:4px;max-width:100vw;overflow:hidden}
 header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:1.5px}
 header button{background:none;color:#fff;border:0;padding:4px;display:flex;align-items:center;flex:none}
 header .izq{display:flex;align-items:center;gap:2px;min-width:0}
@@ -40,7 +40,8 @@ nav button.on{color:var(--tx);font-weight:600}
 .card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.row>*{flex:1 1 130px;min-width:0}
 label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
-input[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left;display:block}
+input[type=date],input[type=time]{min-width:0;max-width:100%;width:100%;-webkit-appearance:none;appearance:none;text-align:left;display:block;height:46px}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;margin:0}
 input:not([type=checkbox]):not([type=radio]):not([type=file]),select{min-height:44px}
 td.n .m{display:flex;justify-content:space-between;gap:14px}
 .homebtns{display:flex;justify-content:center;align-items:flex-start;gap:26px;margin-top:14px}
@@ -214,15 +215,15 @@ nav button{position:relative}
 .gh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .av{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#23272b;flex:none}
 .gh .cn{margin-left:auto;font-weight:700;color:var(--mut)}
-.sec{font-size:13px;font-weight:700;color:var(--mut);margin:16px 4px 8px;display:flex;align-items:center;gap:8px}
-.sec.late{color:#c27272}.sec b{background:#e8ecea;border-radius:10px;padding:1px 8px;font-size:12px;color:var(--tx)}
+.tsec{font-size:13px;font-weight:700;color:var(--mut);margin:16px 4px 8px;display:flex;align-items:center;gap:8px}
+.tsec.late{color:#c27272}.tsec b{background:#e8ecea;border-radius:10px;padding:1px 8px;font-size:12px;color:var(--tx)}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:0 -14px 10px;padding:2px 14px;scrollbar-width:none}.chips.scroll::-webkit-scrollbar{display:none}
 .chips button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 
 /* fab abanico + botones ttd */
 #fabw{display:block;width:60px;height:60px;gap:0}
 #fabw .fb{position:absolute;left:0;top:0;z-index:2}
-#fabw .fi{position:absolute;left:6px;top:6px;width:48px;height:48px;border-radius:50%;background:#fff;border:1px solid #e6eae8;color:var(--accd);display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.12);transform:translate(0,0) scale(.3);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.9,.3,1.2),opacity .2s;transition-delay:calc(var(--i)*35ms);cursor:pointer;font-size:0}
+#fabw .fi{margin:0!important;position:absolute;left:6px;top:6px;width:48px;height:48px;border-radius:50%;background:#fff;border:1px solid #e6eae8;color:var(--accd);display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.12);transform:translate(0,0) scale(.3);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.9,.3,1.2),opacity .2s;transition-delay:calc(var(--i)*35ms);cursor:pointer;font-size:0}
 #fabw.open .fi{transform:translate(var(--x),var(--y)) scale(1);opacity:1;pointer-events:auto}
 #fabw .fi span{position:absolute;top:100%;margin-top:3px;font-size:11px;font-weight:700;color:var(--tx);white-space:nowrap}
 #fabw .fi.plus::after{content:"+";position:absolute;top:-3px;right:-3px;width:19px;height:19px;border-radius:50%;background:var(--accd);color:#fff;font:700 15px/18px -apple-system,sans-serif;text-align:center}
@@ -230,6 +231,7 @@ nav button{position:relative}
 .ibrow{display:flex;gap:10px;margin-bottom:10px}
 .ib{width:52px;height:52px;border-radius:50%;border:0;background:#e8ecea;color:#5b646a;display:flex;align-items:center;justify-content:center;padding:0}
 .ib.wa{color:#34b36f}
+.row.top{align-items:flex-start}
 </style>
 </head>
 <body>
@@ -1035,7 +1037,7 @@ function gruposT(ts,btn){
   }).join('');
 }
 function seccionesT(secs){
-  const h=secs.filter(x=>x.ts.length).map(x=>`<div class="sec ${x.tag||''}">${x.titulo} <b>${x.ts.length}</b>${x.accion?`<button class="mv" style="margin-left:auto" onclick="${x.accion[1]}">${x.accion[0]}</button>`:''}</div>${gruposT(x.ts,x.btn)}`).join('');
+  const h=secs.filter(x=>x.ts.length).map(x=>`<div class="tsec ${x.tag||''}">${x.titulo} <b>${x.ts.length}</b>${x.accion?`<button class="mv" style="margin-left:auto" onclick="${x.accion[1]}">${x.accion[0]}</button>`:''}</div>${gruposT(x.ts,x.btn)}`).join('');
   return h||'<div class="empty">Nothing planned here. Tap + Task to add one.</div>';
 }
 function barraT(f){
@@ -1049,7 +1051,7 @@ function vHoy(){
   const n=late.length+hoyT.length, pers=new Set([...late,...hoyT].map(t=>t.encargado).filter(Boolean)).size;
   return `<div class="s" style="margin:2px 4px 10px">${new Date().toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})} · ${n} to do${pers?` · ${pers} ${pers>1?'people':'person'}`:''}</div>${barraT(h)}
   ${seccionesT([{titulo:'Overdue',tag:'late',ts:late,btn:['Tomorrow',m]},{titulo:'Today',ts:hoyT,btn:['Tomorrow',m]},{titulo:'Done today',ts:hechas}])}
-  ${sin.length?`<div class="sec">No date <b>${sin.length}</b><button class="mv" style="margin-left:auto" onclick="S.sinF=!S.sinF;S.quiet=1;render()">${S.sinF?'Hide':'Show'}</button></div>${S.sinF?gruposT(sin,['Today',h]):''}`:''}`;
+  ${sin.length?`<div class="tsec">No date <b>${sin.length}</b><button class="mv" style="margin-left:auto" onclick="S.sinF=!S.sinF;S.quiet=1;render()">${S.sinF?'Hide':'Show'}</button></div>${S.sinF?gruposT(sin,['Today',h]):''}`:''}`;
 }
 function vMan(){
   const h=hoy(), m=manana(), d2=sumaDias(m,1), pen=pendientes();
@@ -1103,7 +1105,7 @@ function formTareaRapida(f){
   const emps=S.empleados.filter(e=>e.activo), gen=S.notas.find(n=>!n.obra_id)||S.notas[0];
   abrir(`<h2>New task</h2>
   <label>Task</label><input id="q_txt" placeholder="What needs to be done?">
-  <div class="row"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Start time</label><input type="time" id="q_hora"></div></div>
+  <div class="row top"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Start time</label><input type="time" id="q_hora"></div></div>
   <label>Project</label><select id="q_obra">${obraOpts('','— None —')}</select>
   <label>Assigned to</label><select id="q_enc"><option value="">— None —</option>${emps.map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</select>
   <label>List</label><select id="q_nota">${S.notas.map(n=>`<option value="${n.id}" ${n===gen?'selected':''}>${esc(n.titulo||'(untitled)')}</option>`).join('')}<option value="__nueva" ${S.notas.length?'':'selected'}>+ New "General" list</option></select>
@@ -1254,7 +1256,7 @@ function abrirTarea(id){
     ${S.suplidores.length?`<optgroup label="Suppliers">${S.suplidores.map(s=>`<option ${s.nombre===t.encargado?'selected':''}>${esc(s.nombre)}</option>`).join('')}</optgroup>`:''}
     <option value="__otro" ${otro?'selected':''}>Other</option></select>
   <input id="t_enc2" style="margin-top:6px" placeholder="Name" value="${otro?esc(t.encargado):''}" ${otro?'':'hidden'}>
-  <div class="row"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Start time</label><input type="time" id="t_hora" value="${t.hora_inicio||''}"></div></div>
+  <div class="row top"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Start time</label><input type="time" id="t_hora" value="${t.hora_inicio||''}"></div></div>
   <label>Project</label><select id="t_obra">${obraOpts(t.obra_id)}</select>
   ${bloqueFotos()}
   <div class="h" style="margin-top:16px"><h2>Subtasks</h2></div>
