@@ -1106,8 +1106,9 @@ function formTareaRapida(f){
   abrir(`<h2>New task</h2>
   <label>Task</label><input id="q_txt" placeholder="What needs to be done?">
   <div class="row top"><div><label>Date</label><input type="date" id="q_fecha" value="${f}"></div><div><label>Start time</label><input type="time" id="q_hora"></div></div>
-  <label>Project</label><select id="q_obra">${obraOpts('','— None —')}</select>
+  <label>Project (place)</label><select id="q_obra">${obraOpts('','— None —')}</select>
   <label>Assigned to</label><select id="q_enc"><option value="">— None —</option>${emps.length?`<optgroup label="Employees">${emps.map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</optgroup>`:''}${S.suplidores.length?`<optgroup label="Suppliers">${S.suplidores.map(p=>`<option>${esc(p.nombre)}</option>`).join('')}</optgroup>`:''}</select>
+  <label>Notes</label><textarea id="q_notas" style="min-height:90px" placeholder="Details for the person"></textarea>
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarTareaRapida()">Add</button></div>`);
   setTimeout(()=>$('#q_txt')?.focus(),350);
 }
@@ -1120,7 +1121,7 @@ async function guardarTareaRapida(){
     if(error) return toast('Error: '+error.message);
     S.notas.push(data); nid=data.id;
   }
-  const d={nota_id:nid,texto,encargado:$('#q_enc').value||null,fecha_limite:$('#q_fecha').value||null,obra_id:$('#q_obra').value||null,hora_inicio:$('#q_hora').value||null,orden:tareasDe(nid).length};
+  const d={nota_id:nid,texto,encargado:$('#q_enc').value||null,fecha_limite:$('#q_fecha').value||null,obra_id:$('#q_obra').value||null,hora_inicio:$('#q_hora').value||null,notas:$('#q_notas').value.trim()||null,orden:tareasDe(nid).length};
   const {data,error}=await sb.from('tareas').insert(d).select().single();
   if(error) return toast('Error: '+error.message);
   S.tareas.push(data); cerrar(); S.quiet=1; render(); toast('Saved');
@@ -1130,14 +1131,12 @@ const fh=h=>{ if(!h) return ''; const [H,M]=String(h).split(':').map(Number); re
 const telWA=t=>{ const d=String(t||'').replace(/\D/g,''); return d.length===10?'1'+d:d; };
 function contactoDe(nombre){ const e=S.empleados.find(x=>x.nombre===nombre); if(e) return {nombre:e.apodo||e.nombre.split(' ')[0],tel:telWA(e.telefono)}; const p=S.suplidores.find(x=>x.nombre===nombre); if(p) return {nombre:p.apodo||p.nombre.split(' ')[0],tel:telWA(p.telefono)}; return {nombre:(nombre||'').split(' ')[0],tel:''}; }
 function mensajePlan(enc,f){
-  const c=contactoDe(enc), ts=pendientes().filter(t=>t.encargado===enc&&t.fecha_limite===f);
-  const g={}; ts.forEach(t=>{ (g[t.obra_id||''] =g[t.obra_id||'']||[]).push(t); });
+  const c=contactoDe(enc), ts=pendientes().filter(t=>t.encargado===enc&&t.fecha_limite===f).sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99')));
   const dia=new Date(f+'T12:00').toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long'});
-  let m=`Hola ${c.nombre}, tu plan para ${f===hoy()?'hoy':f===manana()?'mañana':''} ${dia}:`.replace(/  +/g,' ');
-  Object.keys(g).sort((a,b)=>(a==='')-(b==='')).forEach(k=>{
-    const its=g[k].sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99'))), ini=its.find(t=>t.hora_inicio)?.hora_inicio;
-    m+=`\n\nProyecto: ${k?nomObra(k):'General'}`+(ini?`\nHora de inicio: ${fh(ini)}`:'')+`\nTareas:`;
-    its.forEach((t,i)=>{ m+=`\n${i+1}. ${t.texto}${t.hora_inicio&&t.hora_inicio!==ini?` (${fh(t.hora_inicio)})`:''}`; subsDe(t.id).filter(x=>!x.hecho).forEach(x=>{ m+=`\n   - ${x.texto}`; }); });
+  let m=`Hola ${c.nombre}, este es tu plan:`;
+  ts.forEach(t=>{
+    m+=`\n\n*Proyecto: ${t.obra_id?nomObra(t.obra_id):'General'}*\nFecha y hora: ${dia}${t.hora_inicio?', '+fh(t.hora_inicio):''}\nTarea: ${t.texto}`+(t.notas?`\nNotas: ${t.notas}`:'');
+    const subs=subsDe(t.id).filter(x=>!x.hecho); if(subs.length) m+=`\nPasos:`+subs.map(x=>`\n- ${x.texto}`).join('');
   });
   return m+'\n\nAvísame cuando termines.';
 }
@@ -1257,7 +1256,8 @@ function abrirTarea(id){
     <option value="__otro" ${otro?'selected':''}>Other</option></select>
   <input id="t_enc2" style="margin-top:6px" placeholder="Name" value="${otro?esc(t.encargado):''}" ${otro?'':'hidden'}>
   <div class="row top"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Start time</label><input type="time" id="t_hora" value="${t.hora_inicio||''}"></div></div>
-  <label>Project</label><select id="t_obra">${obraOpts(t.obra_id)}</select>
+  <label>Project (place)</label><select id="t_obra">${obraOpts(t.obra_id)}</select>
+  <label>Notes</label><textarea id="t_notas" style="min-height:90px" placeholder="Details for the person">${esc(t.notas||'')}</textarea>
   ${bloqueFotos()}
   <div class="h" style="margin-top:16px"><h2>Subtasks</h2></div>
   <div id="sublist">${listaSubs(id)}</div>
@@ -1288,7 +1288,7 @@ async function borrarSub(id){
 async function guardarTarea(){
   const t=S.tareas.find(x=>x.id===S.tareaId); if(!t) return;
   const enc=$('#t_enc').value==='__otro' ? $('#t_enc2').value.trim() : $('#t_enc').value;
-  const d={texto:$('#t_txt').value.trim()||t.texto, encargado:enc||null, fecha_limite:$('#t_fecha').value||null, hora_inicio:$('#t_hora').value||null, obra_id:$('#t_obra').value||null, fotos:S.fotosTmp};
+  const d={texto:$('#t_txt').value.trim()||t.texto, encargado:enc||null, fecha_limite:$('#t_fecha').value||null, hora_inicio:$('#t_hora').value||null, notas:$('#t_notas').value.trim()||null, obra_id:$('#t_obra').value||null, fotos:S.fotosTmp};
   const hecho=$('#t_hecho').checked;
   await limpiarFotos(t.fotos, d.fotos);
   const {error}=await sb.from('tareas').update(d).eq('id',t.id);
