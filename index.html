@@ -1056,7 +1056,7 @@ function filaT(t,btn){
   const late=!t.hecho&&t.fecha_limite&&t.fecha_limite<hoy();
   const dias=late?Math.round((new Date(hoy())-new Date(t.fecha_limite))/864e5):0;
   const meta=[t.hora_inicio?`<span><b>${fh(t.hora_inicio)}</b></span>`:'', t.obra_id?`<span><i class="dt" style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:'', t.encargado?`<span>${ic('users',12)} ${esc(t.encargado)}</span>`:'', late?`<span class="vencida">${dias} day${dias>1?'s':''} late</span>`:'', subsDe(t.id).length?`<span>${ic('check',12)} ${subsDe(t.id).filter(x=>x.hecho).length}/${subsDe(t.id).length}</span>`:''].filter(Boolean).join('');
-  return `<div class="tk ${t.hecho?'done':''}"><button class="ck" onclick="hecharT(this,'${t.id}',${!t.hecho})" aria-label="Done">${ic('check',16)}</button>
+  return `<div class="tk ${t.hecho?'done':''}" data-tid="${t.id}"><button class="ck" onclick="hecharT(this,'${t.id}',${!t.hecho})" aria-label="Done">${ic('check',16)}</button>
     <div class="tx" onclick="abrirDesdeDia('${t.id}')"><div class="tt">${esc(t.texto)}</div>${meta?`<div class="mt">${meta}</div>`:''}</div>
     ${btn&&!t.hecho?`<button class="mv" onclick="moverT('${t.id}','${btn[1]}')">${btn[0]}</button>`:''}</div>`;
 }
@@ -1338,6 +1338,15 @@ async function guardarTarea(){
   volverNota(); toast('Saved');
 }
 function volverNota(){ S.tareaId=null; if(S.desdeDia){ S.desdeDia=false; cerrar(); S.quiet=1; render(); return; } abrirNota(S.notaId); }
+async function borrarTareaSwipe(id){
+  const t=S.tareas.find(x=>x.id===id); if(!t) return;
+  const r=await preguntar('Delete "'+t.texto+'"'+(subsDe(id).length?' and its subtasks':'')+'?','Delete','Cancel'); if(!r) return;
+  const fotos=S.tareas.filter(x=>x.id===id||x.parent_id===id).flatMap(x=>x.fotos||[]);
+  const {error}=await sb.from('tareas').delete().eq('id',id);
+  if(error) return toast('Error: '+error.message);
+  if(fotos.length) await sb.storage.from(BUCKET).remove(fotos);
+  S.tareas=S.tareas.filter(x=>x.id!==id&&x.parent_id!==id); toast('Deleted'); S.quiet=1; render();
+}
 async function borrarTarea(id){
   if(!confirm('Delete this task and its subtasks?')) return;
   const fotos=S.tareas.filter(t=>t.id===id||t.parent_id===id).flatMap(t=>t.fotos||[]);
@@ -2080,9 +2089,11 @@ function animar(){ document.querySelectorAll('.cnt').forEach(el=>{ const v=+el.d
 const ring=(p,col,txt)=>{ const r=19,c=2*Math.PI*r,d=c*Math.min(100,Math.max(0,p))/100; return `<div style="position:relative;width:54px;height:54px;flex:none"><svg viewBox="0 0 48 48" width="54" height="54"><circle cx="24" cy="24" r="${r}" fill="none" stroke="#eceef0" stroke-width="5"/><circle class="rg" cx="24" cy="24" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 24 24)" style="--c:${c.toFixed(1)}"/></svg><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${col}">${txt}</div></div>`; };
 { const t0=toast; window.toast=function(m,...a){ if(m==='Saved'){ try{navigator.vibrate&&navigator.vibrate(15)}catch(e){} } return t0(m,...a); }; }
 /* gestos */
-{ let x0,y0,t0,sc=0,body=0;
-  document.addEventListener('touchstart',e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; t0=Date.now(); sc=window.scrollY; body=e.target.closest&&e.target.closest('#sheetBody')?$('#sheetBody').scrollTop:-1; },{passive:true});
+{ let x0,y0,t0,sc=0,body=0,row=null,mov=false;
+  document.addEventListener('touchmove',e=>{ if(!row) return; const t=e.touches[0], dx=t.clientX-x0, dy=t.clientY-y0; if(!mov&&(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))){ row=null; return; } if(Math.abs(dx)>8){ mov=true; row.style.transition='none'; row.style.transform='translateX('+Math.max(-120,Math.min(120,dx))+'px)'; row.style.background=dx<0?'linear-gradient(90deg,transparent,#fbe3e3)':'linear-gradient(270deg,transparent,#dcefe4)'; } },{passive:true});
+  document.addEventListener('touchstart',e=>{ row=(e.target.closest&&!$('#app').hidden&&$('#sheet').hidden)?e.target.closest('.tk[data-tid]'):null; mov=false; const t=e.touches[0]; x0=t.clientX; y0=t.clientY; t0=Date.now(); sc=window.scrollY; body=e.target.closest&&e.target.closest('#sheetBody')?$('#sheetBody').scrollTop:-1; },{passive:true});
   document.addEventListener('touchend',e=>{ const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0, dt=Date.now()-t0;
+    if(row){ const r=row; row=null; r.style.transition='transform .2s,background .2s'; r.style.transform=''; r.style.background=''; if(mov&&dx<-70&&Math.abs(dy)<45){ borrarTareaSwipe(r.dataset.tid); return; } if(mov&&dx>70&&Math.abs(dy)<45){ const tt=S.tareas.find(x=>x.id===r.dataset.tid); if(tt&&!tt.hecho) moverT(tt.id,sumaDias(tt.fecha_limite||hoy(),1)); return; } if(mov) return; }
     if(!$('#sheet').hidden){ if(body===0&&dy>110&&Math.abs(dx)<60&&dt<700) cerrar(); return; }
     if(!$('#dlg').hidden||$('#app').hidden) return;
     if(e.target.closest&&e.target.closest('input,select,textarea,table,.drop')) return;
