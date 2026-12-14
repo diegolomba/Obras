@@ -897,6 +897,23 @@ async function borrarGasto(id){
 const estadoDe = a => !a ? '' : ((!a.estado||a.estado==='presente') && !a.presente) ? 'ausente' : (a.estado||'presente');
 const factorDia = a => { const e=estadoDe(a); return (e==='presente'||e==='tardanza')?1 : e==='parcial'?0.5 : e==='excusa'?(a.excusa_pagada?1:0) : 0; };
 const fue = a => ['presente','tardanza','parcial'].includes(estadoDe(a));
+/* Attendance per project: the day splits in equal parts among the projects marked */
+const conObra = k => k==='presente'||k==='tardanza'||k==='parcial';
+const obrasDe = a => Array.isArray(a?.obras)&&a.obras.length ? a.obras : (a?.obra_id?[a.obra_id]:[]);
+const fracTxt = f => ([[1,'1'],[1/2,'½'],[1/3,'⅓'],[1/4,'¼'],[1/5,'⅕'],[1/6,'⅙'],[1/8,'⅛']].find(x=>Math.abs(x[0]-f)<0.001)||[0,Math.round(f*100)+'%'])[1];
+function costoObras(a){
+  const e=S.empleados.find(x=>x.id===a.empleado_id), k=estadoDe(a);
+  if(!e||!conObra(k)) return [];
+  const td=tarifaDiaria(e), he=(k==='presente'||k==='tardanza')?Number(a.horas_extra)||0:0;
+  const total=factorDia(a)*td + he*(td/8)*1.35, ob=obrasDe(a);
+  if(!ob.length) return [{obra:null, monto:total, dias:factorDia(a)}];
+  return ob.map(o=>({obra:o, monto:total/ob.length, dias:factorDia(a)/ob.length}));
+}
+function costoPorObra(regs){
+  const m={};
+  regs.forEach(a=>costoObras(a).forEach(c=>{ const k=c.obra||''; (m[k]=m[k]||{obra:c.obra,monto:0,dias:0}); m[k].monto+=c.monto; m[k].dias+=c.dias; }));
+  return Object.values(m).sort((x,y)=>(!x.obra)-(!y.obra) || nomObra(x.obra).localeCompare(nomObra(y.obra)));
+}
 const tarifaDiaria = e => r2((Number(e.sueldo)||0)/(DIAS_PERIODO[e.tipo_sueldo]||1));
 const pendAdel = id => sum(S.adelantos.filter(a=>a.empleado_id===id&&!a.descontado),a=>a.monto);
 function setSub(k){ S.sub=k; render(); }
@@ -923,6 +940,10 @@ function vAsistencia(){
     const rs=regsM.filter(a=>a.empleado_id===e.id);
     return {e, dias:sum(rs,factorDia), tar:rs.filter(a=>estadoDe(a)==='tardanza').length, falt:rs.filter(a=>estadoDe(a)==='ausente').length};
   });
+  const cpo=costoPorObra(regsM);
+  const cardCosto=cpo.length?`<div class="card"><div class="h"><h2>Labor cost by project</h2></div>
+    <table>${cpo.map(c=>`<tr><td>${c.obra?`<i class="dt" style="background:${colorObra(c.obra)}"></i>${esc(nomObra(c.obra))}`:'<span class="s">No project marked</span>'}</td><td class="n">${fmt(c.monto)}</td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td class="n"><b>${fmt(sum(cpo,c=>c.monto))}</b></td></tr></table></div>`:'';
   return `<div class="card">
     <div class="h"><button class="btn sm sec" onclick="mesCal(-1)">‹</button><h2>${titulo}</h2><button class="btn sm sec" onclick="mesCal(1)">›</button></div>
     <div class="cal">${cel}</div>
@@ -930,7 +951,7 @@ function vAsistencia(){
   ${filas.length?`<div class="card"><div class="h"><h2>Month summary</h2></div>
     <table><tr><th>Employee</th><th class="n">Days to pay</th><th class="n">Late</th><th class="n">Absent</th></tr>
     ${filas.map(f=>`<tr><td>${esc(f.e.nombre)}</td><td class="n">${f.dias}</td><td class="n">${f.tar}</td><td class="n">${f.falt}</td></tr>`).join('')}</table></div>`
-  :'<div class="empty">Add employees in Database to mark attendance.</div>'}`;
+  :'<div class="empty">Add employees in Database to mark attendance.</div>'}${cardCosto}`;
 }
 function mesCal(k){ const [y,m]=S.calMes.split('-').map(Number); S.calMes=ymd(new Date(y,m-1+k,1)).slice(0,7); render(); }
 function abrirDia(f){
@@ -938,7 +959,7 @@ function abrirDia(f){
   if(!emps.length) return toast('Add employees in Database first');
   S.diaF=f; S.diaTmp={};
   emps.forEach(e=>{ const a=S.asistencia.find(x=>x.fecha===f&&x.empleado_id===e.id);
-    S.diaTmp[e.id]={estado:estadoDe(a), he:Number(a?.horas_extra)||0, pag:!!a?.excusa_pagada, motivo:a?.motivo||'', id:a?.id||null}; });
+    S.diaTmp[e.id]={estado:estadoDe(a), he:Number(a?.horas_extra)||0, pag:!!a?.excusa_pagada, motivo:a?.motivo||'', id:a?.id||null, ob:obrasDe(a).slice()}; });
   const tit=new Date(f+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   abrir(`<div class="h"><h2>${tit}</h2><button class="btn sm sec" onclick="diaTodos()">All present</button></div>
   ${emps.map(e=>`<div class="dia" id="dr_${e.id}">${filaDia(e)}</div>`).join('')}
@@ -951,7 +972,21 @@ function filaDia(e){
   ${t.estado==='excusa'?`<label class="chk"><input type="checkbox" ${t.pag?'checked':''} onchange="S.diaTmp['${e.id}'].pag=this.checked"> Paid</label>
     <input style="margin-top:6px" placeholder="Reason" value="${esc(t.motivo)}" oninput="S.diaTmp['${e.id}'].motivo=this.value">`:''}
   ${(t.estado==='presente'||t.estado==='tardanza')?`<div class="row" style="margin-top:6px;align-items:center"><span class="s" style="flex:1 1 auto">Overtime hours</span>
-    <input type="number" inputmode="decimal" step="0.5" style="flex:0 0 80px;padding:6px" value="${t.he||''}" placeholder="0" oninput="S.diaTmp['${e.id}'].he=parseFloat(this.value)||0"></div>`:''}`;
+    <input type="number" inputmode="decimal" step="0.5" style="flex:0 0 80px;padding:6px" value="${t.he||''}" placeholder="0" oninput="S.diaTmp['${e.id}'].he=parseFloat(this.value)||0"></div>`:''}
+  ${conObra(t.estado)?filaObras(e,t):''}`;
+}
+function filaObras(e,t){
+  const lista=S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id));
+  if(!lista.length) return '<div class="s" style="margin-top:6px">Add projects in Database to assign them.</div>';
+  const n=t.ob.length, f=(t.estado==='parcial'?0.5:1)/(n||1);
+  const prev=n ? t.ob.map(o=>fracTxt(f)+' '+esc(nomObra(o))).join(' · ')+' · '+fmt(tarifaDiaria(e)*f)+(n>1?' each':'') : 'Tap the project(s) where he worked';
+  return `<div class="s" style="margin-top:8px">Project</div>
+  <div class="chips">${lista.map(o=>`<button class="${t.ob.includes(o.id)?'on':''}" onclick="togObraDia('${e.id}','${o.id}')"><i class="dt" style="background:${colorObra(o.id)}"></i>${esc(o.nombre)}</button>`).join('')}</div>
+  <div class="s" style="margin-top:6px">${prev}</div>`;
+}
+function togObraDia(eid,oid){
+  const t=S.diaTmp[eid]; t.ob = t.ob.includes(oid) ? t.ob.filter(x=>x!==oid) : t.ob.concat(oid);
+  $('#dr_'+eid).innerHTML=filaDia(S.empleados.find(e=>e.id===eid));
 }
 function marcarDia(eid,k){
   const t=S.diaTmp[eid]; t.estado = t.estado===k ? '' : k;
@@ -964,11 +999,12 @@ async function guardarDia(){
   const ups=[], dels=[];
   for(const [eid,t] of Object.entries(S.diaTmp)){
     if(!t.estado){ if(t.id) dels.push(t.id); continue; }
-    const pag=t.estado==='excusa'&&t.pag, conHE=t.estado==='presente'||t.estado==='tardanza';
+    const pag=t.estado==='excusa'&&t.pag, conHE=t.estado==='presente'||t.estado==='tardanza', ob=conObra(t.estado)?t.ob:[];
     ups.push({empleado_id:eid, fecha:S.diaF, estado:t.estado, presente:['presente','tardanza','parcial'].includes(t.estado)||pag,
-      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:null});
+      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:ob[0]||null, obras:ob});
   }
-  if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'}); if(error) return toast('Error: '+error.message); }
+  if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'});
+    if(error) return toast(/obras/.test(error.message)?'Run the attendance-projects SQL in Supabase first':'Error: '+error.message); }
   if(dels.length){ const {error}=await sb.from('asistencia').delete().in('id',dels); if(error) return toast('Error: '+error.message); }
   cerrar(); await cargar(); toast('Attendance saved');
 }
@@ -1860,8 +1896,10 @@ function dsAsistencia(d1,d2){
     {t:'Resumen de asistencia', h:['Empleado','Presente','Tardanza','Parcial','Excusa (pagada)','Excusa (no pagada)','Ausente','Días a pagar'],
       rows:emps.map(e=>{const rs=as.filter(a=>a.empleado_id===e.id);
         return [e.nombre,cnt(rs,'presente'),cnt(rs,'tardanza'),cnt(rs,'parcial'),rs.filter(a=>estadoDe(a)==='excusa'&&a.excusa_pagada).length,rs.filter(a=>estadoDe(a)==='excusa'&&!a.excusa_pagada).length,cnt(rs,'ausente'),sum(rs,factorDia)];})},
-    {t:'Detalle de asistencia', h:['Fecha','Empleado','Estado','Horas extra','Excusa pagada','Motivo'],
-      rows:as.map(a=>{const e=estadoDe(a);return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})}
+    {t:'Detalle de asistencia', h:['Fecha','Empleado','Estado','Obras','Horas extra','Excusa pagada','Motivo'],
+      rows:as.map(a=>{const e=estadoDe(a), ob=conObra(e)?obrasDe(a):[];return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,ob.map(o=>(ob.length>1?fracTxt(1/ob.length)+' ':'')+nomObra(o)).join(', '),Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})},
+    {t:'Mano de obra por obra', h:['Obra','Días-hombre','Costo'],
+      rows:costoPorObra(as).map(c=>[c.obra?nomObra(c.obra):'Sin obra marcada',r2(c.dias),r2(c.monto)]), num:[2], sum:[2]}
   ];
 }
 function dsEmpleados(){
