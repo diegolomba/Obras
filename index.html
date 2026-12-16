@@ -317,6 +317,7 @@ const ICONS = {
   logout:'<path d="M9 4H5v16h4"/><path d="M16 8l4 4-4 4M20 12H10"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   check:'<path d="M5 12l4 4 10-10"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
   phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'
 };
 const ic = (n,size) => `<svg class="ic" viewBox="0 0 24 24" ${size?`style="width:${size}px;height:${size}px"`:''}>${ICONS[n]}</svg>`;
@@ -1422,6 +1423,95 @@ async function cargarGaleria(){
   box.querySelectorAll('img').forEach((im,i)=>{ if(!urls[i]) return; im.src=urls[i]; im.onclick=()=>{ $('#lbImg').src=urls[i]; $('#lb').hidden=false; }; });
 }
 
+/* ---------- Smart voice notes ---------- */
+const buscaNom=(lista,n)=>{ const q=String(n||'').trim().toLowerCase(); if(!q) return null; return lista.find(x=>x.nombre.toLowerCase()===q)||lista.find(x=>x.nombre.toLowerCase().includes(q)||q.includes(x.nombre.toLowerCase()))||null; };
+function formVoz(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  abrir(`<h2>Voice note</h2>
+  <div class="s" style="margin-bottom:8px">Talk about your day: what happened at each project, tasks for tomorrow, and what you bought.${SR?'':' Use the microphone on your keyboard.'}</div>
+  ${SR?`<button class="btn sec" id="v_mic" onclick="micVoz()" style="margin-bottom:8px">${ic('mic',18)} Record</button>`:''}
+  <textarea id="v_txt" style="min-height:150px" placeholder="E.g. In Naco Pedro finished sanding the door, tomorrow he paints it. I bought 3 gallons of paint at Ochoa for 4,000."></textarea>
+  <div class="s" id="v_st" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:12px"><button class="btn sec" onclick="pararMic();cerrar()">Cancel</button><button class="btn" id="v_go" onclick="procesarVoz()">Process</button></div>`);
+  if(!SR) setTimeout(()=>$('#v_txt')?.focus(),350);
+}
+function pararMic(){ try{ S.rec?.stop(); }catch(e){} S.rec=null; const b=$('#v_mic'); if(b) b.innerHTML=ic('mic',18)+' Record'; }
+function micVoz(){
+  if(S.rec) return pararMic();
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
+  const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=false;
+  const base=()=>$('#v_txt');
+  r.onresult=e=>{ for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal){ const t=base(); if(t) t.value=(t.value?t.value.trim()+' ':'')+e.results[i][0].transcript.trim(); } };
+  r.onerror=e=>{ pararMic(); if(e.error!=='aborted') toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
+  r.onend=()=>{ if(S.rec===r) pararMic(); };
+  try{ r.start(); S.rec=r; $('#v_mic').innerHTML=ic('mic',18)+' Stop'; }catch(e){ toast('Microphone not available'); }
+}
+async function procesarVoz(){
+  pararMic();
+  const texto=$('#v_txt').value.trim(); if(!texto) return toast('Say or write something first');
+  const st=$('#v_st'), go=$('#v_go'); st.textContent='Reading your note…'; go.disabled=true;
+  try{
+    const lim=new Promise((_,mal)=>setTimeout(()=>mal(new Error('Timed out, try again')),60000));
+    const body={texto, hoy:hoy(), obras:S.obras.filter(o=>o.estado!=='terminada').map(o=>o.nombre), empleados:S.empleados.filter(e=>e.activo).map(e=>e.nombre),
+      suplidores:S.suplidores.map(s=>s.nombre)};
+    const {data,error}=await Promise.race([sb.functions.invoke('voice-note',{body}),lim]);
+    if(error) throw error;
+    if(!data||data.error) throw new Error(data?.error||'No data returned');
+    const obraId=n=>buscaNom(S.obras,n)?.id||'';
+    const cards=[];
+    (data.tareas||[]).forEach(t=>t?.texto&&cards.push({tipo:'tarea',ok:true,texto:t.texto,obra_id:obraId(t.obra),encargado:buscaNom(S.empleados,t.encargado)?.nombre||buscaNom(S.suplidores,t.encargado)?.nombre||'',fecha:/^\d{4}-\d{2}-\d{2}$/.test(t.fecha||'')?t.fecha:manana(),hora:/^\d{2}:\d{2}$/.test(t.hora||'')?t.hora:''}));
+    (data.gastos||[]).forEach(g=>Number(g?.monto)>0&&cards.push({tipo:'gasto',ok:true,descripcion:g.descripcion||'',suplidor:buscaNom(S.suplidores,g.suplidor)?.nombre||g.suplidor||'',monto:r2(g.monto),obra_id:obraId(g.obra),fecha:/^\d{4}-\d{2}-\d{2}$/.test(g.fecha||'')?g.fecha:hoy()}));
+    if(!cards.length){ st.textContent='Nothing to save was found. Add more detail and try again.'; go.disabled=false; return; }
+    S.voz=cards; pintarVoz();
+  }catch(e){ st.textContent=''; go.disabled=false; toast('Voice note error: '+(e.message||e),5000); }
+}
+const TIPO_VOZ={tarea:'Task',gasto:'Expense draft'};
+function pintarVoz(){
+  const emps=S.empleados.filter(e=>e.activo);
+  const encOpts=sel=>`<option value=""></option>${emps.map(e=>`<option ${e.nombre===sel?'selected':''}>${esc(e.nombre)}</option>`).join('')}${sel&&!emps.some(e=>e.nombre===sel)?`<option selected>${esc(sel)}</option>`:''}`;
+  abrir(`<h2>Review and approve</h2><div class="s" style="margin-bottom:10px">Untick what you don't want. Fix anything that came out wrong.</div>
+  ${S.voz.map((c,i)=>`<div class="card" style="${c.ok?'':'opacity:.5'}">
+    <label class="chk" style="margin:0 0 6px"><input type="checkbox" ${c.ok?'checked':''} onchange="S.voz[${i}].ok=this.checked;pintarVoz()"> <b>${TIPO_VOZ[c.tipo]}</b></label>
+    ${c.tipo==='tarea'?`<input value="${esc(c.texto)}" oninput="S.voz[${i}].texto=this.value">
+      <div class="row top"><div><label>Date</label><input type="date" value="${c.fecha}" onchange="S.voz[${i}].fecha=this.value"></div><div><label>Assigned to</label><select onchange="S.voz[${i}].encargado=this.value">${encOpts(c.encargado)}</select></div></div>
+      <label>Project</label><select onchange="S.voz[${i}].obra_id=this.value">${obraOpts(c.obra_id,'')}</select>`:''}
+    ${c.tipo==='gasto'?`<input value="${esc(c.descripcion)}" placeholder="Description" oninput="S.voz[${i}].descripcion=this.value">
+      <div class="row top"><div><label>Supplier</label><input value="${esc(c.suplidor)}" oninput="S.voz[${i}].suplidor=this.value"></div><div><label>Amount</label><input type="number" inputmode="decimal" step="any" value="${c.monto}" oninput="S.voz[${i}].monto=parseFloat(this.value)||0"></div></div>
+      <label>Project</label><select onchange="S.voz[${i}].obra_id=this.value">${obraOpts(c.obra_id,'')}</select>`:''}
+  </div>`).join('')}
+  <div class="row" style="margin-top:12px"><button class="btn sec" onclick="S.voz=null;cerrar()">Discard all</button><button class="btn" onclick="guardarVoz()">Save approved</button></div>`);
+}
+async function notaParaObra(obra){
+  let nota=S.notas.find(n=>obra?n.obra_id===obra:(!n.obra_id&&n.titulo==='General'))||(!obra?S.notas.find(n=>!n.obra_id):null);
+  if(nota) return nota.id;
+  const {data,error}=await sb.from('notas').insert({titulo:obra?nomObra(obra):'General',obra_id:obra,contenido:'',empresa:S.emp}).select().single();
+  if(error) throw error;
+  S.notas.push(data); return data.id;
+}
+async function guardarVoz(){
+  const cs=(S.voz||[]).filter(c=>c.ok); if(!cs.length) return toast('Nothing approved');
+  let n=0, fallos=0;
+  for(const c of cs){
+    try{
+      if(c.tipo==='tarea'){
+        if(!c.texto.trim()) continue;
+        const nid=await notaParaObra(c.obra_id||null);
+        const {error}=await sb.from('tareas').insert({nota_id:nid,texto:c.texto.trim(),encargado:c.encargado||null,fecha_limite:c.fecha||null,obra_id:c.obra_id||null,hora_inicio:c.hora||null,orden:tareasDe(nid).length+n});
+        if(error) throw error;
+      } else if(c.tipo==='gasto'){
+        const s=buscaNom(S.suplidores,c.suplidor);
+        const {error}=await sb.from('gastos').insert({fecha:c.fecha||hoy(),tipo:'obra',obra_id:c.obra_id||null,descripcion:(c.descripcion||'').trim().slice(0,60),
+          suplidor:s?s.nombre:(c.suplidor||'').trim(),suplidor_id:s?s.id:null,rnc:s?alnum(s.documento):'',ncf:'',partida:'',metodo_pago:'',
+          monto_sin_itbis:r2(c.monto),itbis:0,propina:0,monto_total:r2(c.monto),fotos:[],borrador:true,empresa:S.emp,division:S.emp==='diagus'?'Constructora':null});
+        if(error) throw error;
+      }
+      n++;
+    }catch(e){ fallos++; toast('Not saved: '+(e.message||e),5000); }
+  }
+  S.voz=null; cerrar(); await cargar();
+  toast(fallos?`${n} saved, ${fallos} failed`:`${n} saved`);
+}
+
 /* ---------- Database ---------- */
 function setDb(k){ S.db=k; render(); }
 function vDatabase(){
@@ -2143,9 +2233,10 @@ function initFab(){
   const it=[['scan','Scan',0,`<input type="file" accept="image/*" hidden onchange="fabTog(false);escanearHome(this)">`,''],
     ['scanmulti','Multiple',1,`<input type="file" accept="image/*" multiple hidden onchange="fabTog(false);escanearVarias(this)">`,''],
     ['receipt','Expense',2,'',"fabTog(false);formGasto()"],
-    ['note','Task',3,'',"fabTog(false);formTareaRapida(S.tab==='notas'&&S.tv==='man'?manana():hoy())"]];
-  const R=200, ang=[0,21.9,46.6,71.2];
-  $('#fabw').innerHTML=it.map(([ic_,l,i,inp,act])=>{ const a=ang[i]*Math.PI/180, x=(-R*Math.sin(a)+12).toFixed(0), y=(-R*Math.cos(a)-24).toFixed(0), pl=i>=2?' plus':'';
+    ['note','Task',3,'',"fabTog(false);formTareaRapida(S.tab==='notas'&&S.tv==='man'?manana():hoy())"],
+    ['mic','Voice',4,'',"fabTog(false);formVoz()"]];
+  const R=215, ang=[0,18,36,54,72];
+  $('#fabw').innerHTML=it.map(([ic_,l,i,inp,act])=>{ const a=ang[i]*Math.PI/180, x=(-R*Math.sin(a)+12).toFixed(0), y=(-R*Math.cos(a)-24).toFixed(0), pl=(i===2||i===3)?' plus':'';
     return inp?`<label class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" aria-label="${l}">${ic(ic_,22)}${inp}<span>${l}</span></label>`
       :`<button class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" onclick="${act}" aria-label="${l}">${ic(ic_,22)}<span>${l}</span></button>`; }).join('')+
     `<button class="fb" onclick="fabTog()" aria-label="Add">${ic('plus',28)}</button>`;
