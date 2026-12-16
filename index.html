@@ -1486,22 +1486,31 @@ async function procesarVoz(){
     if(!data||data.error) throw new Error(data?.error||'No data returned');
     const obraId=n=>buscaNom(S.obras,n)?.id||'';
     const cards=[];
-    (data.tareas||[]).forEach(t=>t?.texto&&cards.push({tipo:'tarea',ok:true,texto:t.texto,obra_id:obraId(t.obra),encargado:buscaNom(S.empleados,t.encargado)?.nombre||buscaNom(S.suplidores,t.encargado)?.nombre||'',fecha:/^\d{4}-\d{2}-\d{2}$/.test(t.fecha||'')?t.fecha:manana(),hora:/^\d{2}:\d{2}$/.test(t.hora||'')?t.hora:''}));
+    (data.tareas||[]).forEach(t=>{ const tt=String(t?.titulo||t?.texto||'').trim(); if(tt) cards.push({tipo:'tarea',ok:true,texto:tt,notas:String(t.notas||'').trim(),obra_id:obraId(t.obra),encargado:buscaNom(S.empleados,t.encargado)?.nombre||buscaNom(S.suplidores,t.encargado)?.nombre||'',fecha:/^\d{4}-\d{2}-\d{2}$/.test(t.fecha||'')?t.fecha:manana(),hora:normHora(t.hora)}); });
     (data.gastos||[]).forEach(g=>Number(g?.monto)>0&&cards.push({tipo:'gasto',ok:true,descripcion:g.descripcion||'',suplidor:buscaNom(S.suplidores,g.suplidor)?.nombre||g.suplidor||'',monto:r2(g.monto),obra_id:obraId(g.obra),fecha:/^\d{4}-\d{2}-\d{2}$/.test(g.fecha||'')?g.fecha:hoy()}));
     if(!cards.length){ st.textContent='Nothing to save was found. Add more detail and try again.'; go.disabled=false; return; }
     S.voz=cards; pintarVoz();
   }catch(e){ st.textContent=''; go.disabled=false; toast('Voice note error: '+(e.message||e),5000); }
 }
 const TIPO_VOZ={tarea:'Task',gasto:'Expense draft'};
+/* Accepts 8, 8:30, 08:30, 8:30 am, 2 pm, 14:00:00 and returns HH:MM, or '' */
+function normHora(h){
+  const m=String(h??'').trim().toLowerCase().replace(/\./g,'').match(/^(\d{1,2})(?:[:h](\d{2}))?(?::\d{2})?\s*(am|pm|a m|p m)?$/);
+  if(!m) return '';
+  let H=+m[1]; const M=+(m[2]||0), ap=(m[3]||'').replace(' ','');
+  if(ap==='pm'&&H<12) H+=12; if(ap==='am'&&H===12) H=0;
+  return H<24&&M<60?String(H).padStart(2,'0')+':'+String(M).padStart(2,'0'):'';
+}
 function pintarVoz(){
   const emps=S.empleados.filter(e=>e.activo);
   const encOpts=sel=>`<option value=""></option>${emps.map(e=>`<option ${e.nombre===sel?'selected':''}>${esc(e.nombre)}</option>`).join('')}${sel&&!emps.some(e=>e.nombre===sel)?`<option selected>${esc(sel)}</option>`:''}`;
   abrir(`<h2>Review and approve</h2><div class="s" style="margin-bottom:10px">Untick what you don't want. Fix anything that came out wrong.</div>
   ${S.voz.map((c,i)=>`<div class="card" style="${c.ok?'':'opacity:.5'}">
     <label class="chk" style="margin:0 0 6px"><input type="checkbox" ${c.ok?'checked':''} onchange="S.voz[${i}].ok=this.checked;pintarVoz()"> <b>${TIPO_VOZ[c.tipo]}</b></label>
-    ${c.tipo==='tarea'?`<input value="${esc(c.texto)}" oninput="S.voz[${i}].texto=this.value">
-      <div class="row top"><div><label>Date</label><input type="date" value="${c.fecha}" onchange="S.voz[${i}].fecha=this.value"></div><div><label>Assigned to</label><select onchange="S.voz[${i}].encargado=this.value">${encOpts(c.encargado)}</select></div></div>
-      <label>Project</label><select onchange="S.voz[${i}].obra_id=this.value">${obraOpts(c.obra_id,'')}</select>`:''}
+    ${c.tipo==='tarea'?`<label>Task</label><input value="${esc(c.texto)}" oninput="S.voz[${i}].texto=this.value">
+      <div class="row top"><div><label>Date</label><input type="date" value="${c.fecha}" onchange="S.voz[${i}].fecha=this.value"></div><div><label>Start time</label><input type="time" value="${c.hora||''}" onchange="S.voz[${i}].hora=this.value"></div></div>
+      <div class="row top"><div><label>Project</label><select onchange="S.voz[${i}].obra_id=this.value">${obraOpts(c.obra_id,'')}</select></div><div><label>Assigned to</label><select onchange="S.voz[${i}].encargado=this.value">${encOpts(c.encargado)}</select></div></div>
+      <label>Notes</label><textarea style="min-height:70px" oninput="S.voz[${i}].notas=this.value">${esc(c.notas||'')}</textarea>`:''}
     ${c.tipo==='gasto'?`<input value="${esc(c.descripcion)}" placeholder="Description" oninput="S.voz[${i}].descripcion=this.value">
       <div class="row top"><div><label>Supplier</label><input value="${esc(c.suplidor)}" oninput="S.voz[${i}].suplidor=this.value"></div><div><label>Amount</label><input type="number" inputmode="decimal" step="any" value="${c.monto}" oninput="S.voz[${i}].monto=parseFloat(this.value)||0"></div></div>
       <label>Project</label><select onchange="S.voz[${i}].obra_id=this.value">${obraOpts(c.obra_id,'')}</select>`:''}
@@ -1523,7 +1532,7 @@ async function guardarVoz(){
       if(c.tipo==='tarea'){
         if(!c.texto.trim()) continue;
         const nid=await notaParaObra(c.obra_id||null);
-        const {error}=await sb.from('tareas').insert({nota_id:nid,texto:c.texto.trim(),encargado:c.encargado||null,fecha_limite:c.fecha||null,obra_id:c.obra_id||null,hora_inicio:c.hora||null,orden:tareasDe(nid).length+n});
+        const {error}=await sb.from('tareas').insert({nota_id:nid,texto:c.texto.trim(),encargado:c.encargado||null,fecha_limite:c.fecha||null,obra_id:c.obra_id||null,hora_inicio:c.hora||null,notas:(c.notas||'').trim()||null,orden:tareasDe(nid).length+n});
         if(error) throw error;
       } else if(c.tipo==='gasto'){
         const s=buscaNom(S.suplidores,c.suplidor);
