@@ -203,21 +203,23 @@ svg g[onclick]:active{transform:scale(.96)}
 .sheet:not([hidden]) .sheet-body{animation:slide .32s cubic-bezier(.2,.8,.2,1) both}
 .sheet-body:before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:#d5dad8;margin:-6px auto 12px}
 .toast{animation:up .25s both}
-.hero{background:linear-gradient(135deg,#d9eafd 0%,#dcf5e8 55%,#fdeedd 100%);border-radius:26px;padding:20px 20px 16px;margin-bottom:12px}
-.hero .hl{font-size:13px;color:#5d676d;font-weight:600}
-.hero .hv{font-size:36px;font-weight:800;letter-spacing:-1px;margin:2px 0 10px;white-space:nowrap}
-.hero .hv small{font-size:16px;font-weight:700;color:#5d676d;margin-right:4px;letter-spacing:0}
+.hero{background:linear-gradient(135deg,#d9eafd 0%,#dcf5e8 55%,#fdeedd 100%);border-radius:20px;padding:13px 16px 12px;margin-bottom:12px}
+.hero .hl{font-size:12px;color:#5d676d;font-weight:600}
+.hero .hv{font-size:25px;font-weight:800;letter-spacing:-.5px;margin:1px 0 8px;white-space:nowrap}
+.hero .hv small{font-size:13px;font-weight:700;color:#5d676d;margin-right:4px;letter-spacing:0}
 .hero .hp{display:flex;flex-wrap:wrap;gap:6px}
-.hero .hp span{background:rgba(255,255,255,.72);border-radius:20px;padding:6px 12px;font-size:13px;font-weight:600}
+.hero .hp span{background:rgba(255,255,255,.72);border-radius:20px;padding:4px 10px;font-size:12px;font-weight:600}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ===== TTD ===== */
 #view.noanim>*,#view.noanim .bar i,#view.noanim svg g[onclick]{animation:none!important}
 nav button{position:relative}
 .bdg{position:absolute;top:2px;right:calc(50% - 24px);min-width:18px;height:18px;border-radius:9px;background:#f0a0a0;color:#fff;font:700 11px/18px -apple-system,sans-serif;text-align:center;padding:0 5px;font-style:normal}
-.aviso{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff1d6;border-radius:20px;padding:14px 16px;margin-bottom:12px;cursor:pointer}
+.aviso{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff1d6;border-radius:16px;padding:7px 8px 7px 14px;margin-bottom:10px;cursor:pointer;font-size:13px}
+.aviso .avt{flex:1;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aviso .avt span{color:var(--mut);font-weight:500}
 .aviso.late{background:#fde4e4}
-.aviso button{background:none;border:0;color:var(--mut);padding:4px}
+.aviso button{background:none;border:0;color:var(--mut);padding:2px;display:flex}
 .tk{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid #eef1ef}
 .gh+.tk{border-top:0}
 .ck{width:28px;height:28px;border-radius:50%;border:2px solid #cfd6d3;background:#fff;color:transparent;flex:none;display:flex;align-items:center;justify-content:center;padding:0;transition:background .2s,border-color .2s,transform .15s}
@@ -280,6 +282,15 @@ header .hbtn.off{opacity:0;pointer-events:none}
 #ptr.spin svg{animation:spin .75s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #planGo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Home: small monthly donut with list */
+.dmini{display:flex;align-items:center;gap:14px;margin-top:6px}
+.dmini svg{width:118px;height:118px;flex:none}
+.dmini .dl{flex:1;min-width:0}
+.dmini .dr{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eef1ef;font-size:13px;cursor:pointer}
+.dmini .dr:first-child{border-top:0}
+.dmini .dr i{width:10px;height:10px;border-radius:50%;flex:none}
+.dmini .dn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmini .dr b{font-size:13px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -474,7 +485,7 @@ async function borrar(t,id){
 }
 
 /* ---------- Navigation ---------- */
-const TABS=[['inicio','home','Home'],['gastos','receipt','Expenses'],['notas','note','TTD'],['nomina','users','Payroll'],['galeria','image','Gallery'],['budgets','budget','Budgets']];
+const TABS=[['inicio','home','Home'],['notas','note','TTD'],['gastos','receipt','Expenses'],['nomina','users','Payroll'],['galeria','image','Gallery'],['budgets','budget','Budgets']];
 S.hist=[];
 function atras(){
   if(!$('#dlg').hidden){ $('#dlg').click(); return; }
@@ -554,6 +565,33 @@ function donaIgual(lineas,totTxt){
   const tt='RD$ '+fmtN(totTxt), tfs=Math.min(4.8,40/(tt.length*0.58));
   return `<div style="display:flex;justify-content:center;margin:4px 0"><svg viewBox="0 0 100 100" style="width:100%;max-width:440px"><circle cx="50" cy="50" r="${(R1+R0)/2}" fill="none" stroke="#eceef0" stroke-width="${R1-R0}"/>${segs}<text x="50" y="47" text-anchor="middle" font-size="3.6" fill="#8a9097">Total</text><text x="50" y="${47+tfs+1.4}" text-anchor="middle" font-size="${tfs}" font-weight="700" fill="#1f2328">${tt}</text></svg></div>`;
 }
+/* Small donut (sized by spending) with the list beside it; tap a row to open its expenses */
+function donaMini(lineas,tot){
+  if(!lineas.length) return '<div class="empty">No expenses in this month.</div>';
+  const R=40, C=2*Math.PI*R; let off=0;
+  const arcs=tot>0?lineas.filter(l=>l.v>0).map(l=>{ const d=l.v/tot*C, gap=lineas.filter(x=>x.v>0).length>1?1.2:0;
+    const a=`<circle cx="50" cy="50" r="${R}" fill="none" stroke="${l.c}" stroke-width="18" stroke-dasharray="${Math.max(0,d-gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 50 50)"/>`; off+=d; return a; }).join(''):'';
+  const tt=fmtN(tot), tfs=Math.min(13,150/(tt.length*0.62));
+  return `<div class="dmini"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" fill="none" stroke="#eceef0" stroke-width="18"/>${arcs}<text x="50" y="44" text-anchor="middle" font-size="9" fill="#8a9097">RD$</text><text x="50" y="${(46+tfs).toFixed(1)}" text-anchor="middle" font-size="${tfs.toFixed(1)}" font-weight="700" fill="#1f2328">${tt}</text></svg>
+    <div class="dl">${lineas.map(l=>`<div class="dr" onclick="${l.click||''}"><i style="background:${l.c}"></i><span class="dn">${l.n}</span><b>${fmtN(l.v)}</b></div>`).join('')}</div></div>`;
+}
+/* "Me": the employee record that is Diego (picked once, remembered on this phone) */
+function yo(){
+  let n=''; try{ n=localStorage.getItem('cms_me')||''; }catch(e){}
+  if(n&&S.empleados.some(e=>e.nombre===n)) return n;
+  const m=S.empleados.filter(e=>e.activo&&/^diego\b/i.test(e.nombre.trim()));
+  return m.length===1?m[0].nombre:'';
+}
+function setYo(n){ try{ localStorage.setItem('cms_me',n); }catch(e){} S.yo=n; S.quiet=1; render(); }
+function misTareas(){
+  const me=S.yo&&S.empleados.some(e=>e.nombre===S.yo)?S.yo:yo();
+  if(!me) return `<div class="card" style="margin-top:14px"><div class="h"><h2>My tasks</h2></div><label>Which employee are you?</label><select onchange="if(this.value)setYo(this.value)"><option value=""></option>${S.empleados.filter(e=>e.activo).map(e=>`<option>${esc(e.nombre)}</option>`).join('')}</select></div>`;
+  const ts=pendientes().filter(t=>t.encargado===me&&(!t.fecha_limite||t.fecha_limite<=hoy()))
+    .sort((a,b)=>String(a.fecha_limite||'9').localeCompare(String(b.fecha_limite||'9'))||String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99')));
+  return `<div class="card" style="margin-top:14px"><div class="h"><h2>My tasks</h2><span class="s">${ts.length?ts.length+' pending':''}</span></div>
+    ${ts.length?ts.slice(0,8).map(t=>filaT(t)).join(''):'<div class="empty" style="padding:10px 0">Nothing pending for today.</div>'}
+    ${ts.length>8?`<div style="text-align:center;margin-top:8px"><button class="btn sec sm" onclick="S.tv='hoy';ir('notas')">See all ${ts.length} in TTD</button></div>`:''}</div>`;
+}
 /* Donut proportional to spending, with a legend below */
 function donaProp(lineas){
   const ls=lineas.filter(l=>l.v>0).sort((a,b)=>b.v-a.v), tot=sum(ls,l=>l.v);
@@ -586,9 +624,9 @@ function vInicio(){
 }
 function vCompany(){
   const {obraM,nomM,lineas}=lineasMes();
-  return hero('Spent in '+tituloMes(mesVista()),obraM+nomM,['Projects '+fmt(obraM),'Payroll '+fmt(nomM)])+`<div class="card">${navMes('Monthly balance')}${donaIgual(lineas,obraM+nomM)}</div>
+  return hero('Spent in '+tituloMes(mesVista()),obraM+nomM,['Projects '+fmt(obraM),'Payroll '+fmt(nomM)])+`<div class="card">${navMes('Monthly balance')}${donaMini(lineas,obraM+nomM)}</div>
   ${homeBtns()}
-  <div style="margin-top:18px">${homeBudgets()}</div>
+  ${misTareas()}
   ${cardCategorias()}`;
 }
 function rangoCat(){
@@ -1273,7 +1311,7 @@ function enviarPlan(){
 function bannerTareas(){
   const late=vencidas().length, hoyN=pendientes().filter(t=>t.fecha_limite===hoy()).length;
   if(S.avisoX||!(late||hoyN)) return '';
-  return `<div class="aviso ${late?'late':''}" onclick="S.tv='hoy';ir('notas')"><div><b>${late?late+' overdue':''}${late&&hoyN?' · ':''}${hoyN?hoyN+' due today':''}</b><div class="s">Tap to review your tasks</div></div><button onclick="event.stopPropagation();S.avisoX=1;S.quiet=1;render()" aria-label="Close">${ic('x',18)}</button></div>`;
+  return `<div class="aviso ${late?'late':''}" onclick="S.tv='hoy';ir('notas')"><div class="avt"><b>${late?late+' overdue':''}${late&&hoyN?' · ':''}${hoyN?hoyN+' due today':''}</b><span>· Review ›</span></div><button onclick="event.stopPropagation();S.avisoX=1;S.quiet=1;render()" aria-label="Close">${ic('x',16)}</button></div>`;
 }
 function nuevaNota(){
   const ob=(S.fn!=='todas'&&S.fn!=='gen')?S.fn:'';
