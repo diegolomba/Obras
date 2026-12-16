@@ -1472,10 +1472,18 @@ const ICO_STOP='<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="tru
 function reconocedor(){
   if(S.sr) return S.sr;
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return null;
-  const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=false;
-  r.onresult=e=>{ if(!S.grabando) return; for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal){ const t=$('#v_txt'); if(t) t.value=(t.value?t.value.trim()+' ':'')+e.results[i][0].transcript.trim(); } };
-  r.onerror=e=>{ if(e.error==='no-speech'||e.error==='aborted') return; uiMic(false); S.grabando=false; toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
-  r.onend=()=>{ S.srActivo=false; if(S.grabando){ try{ r.start(); S.srActivo=true; }catch(e){ S.grabando=false; uiMic(false); } } };
+  const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=true;
+  /* The text shows up while you talk. Words that arrive after you tap stop are kept too (the iPhone sends them late). */
+  r.onstart=()=>{ S.srBase=($('#v_txt')?.value||'').trim(); };
+  r.onresult=e=>{ const t=$('#v_txt'); if(!t) return; let txt='';
+    for(let i=0;i<e.results.length;i++) txt+=(txt?' ':'')+e.results[i][0].transcript.trim();
+    t.value=((S.srBase?S.srBase+' ':'')+txt).replace(/\s+/g,' ').trim(); };
+  r.onerror=e=>{ if(e.error==='no-speech'||e.error==='aborted') return;
+    if(e.error==='language-not-supported'&&r.lang!=='es-US'){ r.lang='es-US'; return; }
+    S.grabando=false; uiMic(false); toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
+  r.onend=()=>{ S.srActivo=false; const t=$('#v_txt'); if(t) S.srBase=t.value.trim();
+    if(S.grabando){ try{ r.start(); S.srActivo=true; return; }catch(e){ S.grabando=false; uiMic(false); } }
+    const f=S.srFin; S.srFin=null; if(f) f(); };
   return S.sr=r;
 }
 function uiMic(on){
@@ -1485,9 +1493,9 @@ function uiMic(on){
   if(t){ t.classList.toggle('on',on); if(on){ relojMic(); S.recT=setInterval(relojMic,500); } else t.textContent=$('#v_txt')?.value.trim()?'Tap to keep recording':'Tap to record'; }
 }
 function pararMic(){
-  if(!S.grabando){ uiMic(false); return; }
+  if(!S.grabando&&!S.srActivo){ uiMic(false); return Promise.resolve(); }
   S.grabando=false; uiMic(false);
-  try{ S.sr?.stop(); }catch(e){}
+  return new Promise(ok=>{ const lim=setTimeout(()=>{ S.srFin=null; ok(); },2500); S.srFin=()=>{ clearTimeout(lim); ok(); }; try{ S.sr?.stop(); }catch(e){ clearTimeout(lim); S.srFin=null; ok(); } });
 }
 function relojMic(){ const t=$('#v_tm'); if(!t||!S.recIni) return; const s=Math.floor((Date.now()-S.recIni)/1000); t.textContent=`Recording ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 function micVoz(){
@@ -1497,8 +1505,8 @@ function micVoz(){
   if(!S.srActivo){ try{ r.start(); S.srActivo=true; }catch(e){ S.grabando=false; uiMic(false); toast('Microphone not available'); } }
 }
 async function procesarVoz(){
-  pararMic();
-  const texto=$('#v_txt').value.trim(); if(!texto) return toast('Say or write something first');
+  if(S.grabando||S.srActivo){ const st=$('#v_st'); if(st) st.textContent='Finishing the recording…'; await pararMic(); if(st) st.textContent=''; }
+  const texto=($('#v_txt')?.value||'').trim(); if(!texto) return toast('Nothing was heard. Try again, or use the keyboard microphone.',4000);
   const kc=vozConClaves(texto); if(kc&&kc.length){ S.voz=kc; pintarVoz(); return; }
   const st=$('#v_st'), go=$('#v_go'); st.textContent='Reading your note…'; go.disabled=true;
   try{
