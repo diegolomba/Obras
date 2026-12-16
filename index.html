@@ -259,6 +259,13 @@ nav button{position:relative}
 .ib{width:52px;height:52px;border-radius:50%;border:0;background:#e8ecea;color:#5b646a;display:flex;align-items:center;justify-content:center;padding:0}
 .ib.wa{color:#34b36f}
 .row.top{align-items:flex-start}
+.vrec{display:flex;flex-direction:column;align-items:center;gap:8px;margin:6px 0 14px}
+.vbtn{width:76px;height:76px;border-radius:50%;border:none;background:#f6dcdc;color:#c0474a;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.vbtn.on{background:#e05a5a;color:#fff;animation:vpulse 1.4s ease-out infinite}
+.vtm{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut,#6b7280)}
+.vtm.on{color:#c0474a}.vtm.on::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#e05a5a;margin-right:7px;vertical-align:1px;animation:vblink 1s steps(2) infinite}
+@keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(224,90,90,.45)}75%{box-shadow:0 0 0 20px rgba(224,90,90,0)}100%{box-shadow:0 0 0 0 rgba(224,90,90,0)}}
+@keyframes vblink{50%{opacity:0}}
 </style>
 </head>
 <body>
@@ -1429,22 +1436,34 @@ function formVoz(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   abrir(`<h2>Voice note</h2>
   <div class="s" style="margin-bottom:8px">Talk about your day: what happened at each project, tasks for tomorrow, and what you bought.${SR?'':' Use the microphone on your keyboard.'}</div>
-  ${SR?`<button class="btn sec" id="v_mic" onclick="micVoz()" style="margin-bottom:8px">${ic('mic',18)} Record</button>`:''}
+  ${SR?`<div class="vrec"><button class="vbtn" id="v_mic" onclick="micVoz()" aria-label="Record">${ic('mic',30)}</button><div class="vtm" id="v_tm">Tap to record</div></div>`:''}
   <textarea id="v_txt" style="min-height:150px" placeholder="E.g. In Naco Pedro finished sanding the door, tomorrow he paints it. I bought 3 gallons of paint at Ochoa for 4,000."></textarea>
   <div class="s" id="v_st" style="margin-top:6px"></div>
   <div class="row" style="margin-top:12px"><button class="btn sec" onclick="pararMic();cerrar()">Cancel</button><button class="btn" id="v_go" onclick="procesarVoz()">Process</button></div>`);
   if(!SR) setTimeout(()=>$('#v_txt')?.focus(),350);
 }
-function pararMic(){ try{ S.rec?.stop(); }catch(e){} S.rec=null; const b=$('#v_mic'); if(b) b.innerHTML=ic('mic',18)+' Record'; }
+const ICO_STOP='<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
+function pararMic(){
+  const r=S.rec; S.rec=null; try{ r?.stop(); }catch(e){}
+  clearInterval(S.recT); S.recT=null;
+  const b=$('#v_mic'), t=$('#v_tm');
+  if(b){ b.classList.remove('on'); b.innerHTML=ic('mic',30); b.setAttribute('aria-label','Record'); }
+  if(t){ t.classList.remove('on'); t.textContent=$('#v_txt')?.value.trim()?'Tap to keep recording':'Tap to record'; }
+}
+function relojMic(){ const t=$('#v_tm'); if(!t||!S.recIni) return; const s=Math.floor((Date.now()-S.recIni)/1000); t.textContent=`Recording ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 function micVoz(){
   if(S.rec) return pararMic();
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
   const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=false;
   const base=()=>$('#v_txt');
   r.onresult=e=>{ for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal){ const t=base(); if(t) t.value=(t.value?t.value.trim()+' ':'')+e.results[i][0].transcript.trim(); } };
-  r.onerror=e=>{ pararMic(); if(e.error!=='aborted') toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
-  r.onend=()=>{ if(S.rec===r) pararMic(); };
-  try{ r.start(); S.rec=r; $('#v_mic').innerHTML=ic('mic',18)+' Stop'; }catch(e){ toast('Microphone not available'); }
+  r.onerror=e=>{ if(e.error==='no-speech') return; pararMic(); if(e.error!=='aborted') toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
+  r.onend=()=>{ if(S.rec===r){ try{ r.start(); }catch(e){ pararMic(); } } };
+  try{ r.start(); }catch(e){ return toast('Microphone not available'); }
+  S.rec=r; S.recIni=Date.now();
+  const b=$('#v_mic'), t=$('#v_tm');
+  b.classList.add('on'); b.innerHTML=ICO_STOP; b.setAttribute('aria-label','Stop recording');
+  t.classList.add('on'); relojMic(); S.recT=setInterval(relojMic,500);
 }
 async function procesarVoz(){
   pararMic();
