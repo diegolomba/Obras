@@ -266,6 +266,8 @@ nav button{position:relative}
 .vtm.on{color:#c0474a}.vtm.on::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#e05a5a;margin-right:7px;vertical-align:1px;animation:vblink 1s steps(2) infinite}
 @keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(224,90,90,.45)}75%{box-shadow:0 0 0 20px rgba(224,90,90,0)}100%{box-shadow:0 0 0 0 rgba(224,90,90,0)}}
 @keyframes vblink{50%{opacity:0}}
+.fb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.fb.lp{transform:scale(1.12);transition:transform .15s}
 </style>
 </head>
 <body>
@@ -379,7 +381,7 @@ const S = {
 
 function toast(m,ms=2600){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); return t; }
 function abrir(html){ $('#sheetBody').innerHTML=html; $('#sheet').hidden=false; $('#sheetBody').scrollTop=0; }
-function cerrar(){ $('#sheet').hidden=true; }
+function cerrar(){ if(S.grabando) pararMic(); $('#sheet').hidden=true; }
 
 /* ---------- Session ---------- */
 async function entrar(){
@@ -1443,27 +1445,33 @@ function formVoz(){
   if(!SR) setTimeout(()=>$('#v_txt')?.focus(),350);
 }
 const ICO_STOP='<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
-function pararMic(){
-  const r=S.rec; S.rec=null; try{ r?.stop(); }catch(e){}
-  clearInterval(S.recT); S.recT=null;
+/* One recognizer for the whole app session, so the phone asks for the microphone once instead of on every recording */
+function reconocedor(){
+  if(S.sr) return S.sr;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return null;
+  const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=false;
+  r.onresult=e=>{ if(!S.grabando) return; for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal){ const t=$('#v_txt'); if(t) t.value=(t.value?t.value.trim()+' ':'')+e.results[i][0].transcript.trim(); } };
+  r.onerror=e=>{ if(e.error==='no-speech'||e.error==='aborted') return; uiMic(false); S.grabando=false; toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
+  r.onend=()=>{ S.srActivo=false; if(S.grabando){ try{ r.start(); S.srActivo=true; }catch(e){ S.grabando=false; uiMic(false); } } };
+  return S.sr=r;
+}
+function uiMic(on){
   const b=$('#v_mic'), t=$('#v_tm');
-  if(b){ b.classList.remove('on'); b.innerHTML=ic('mic',30); b.setAttribute('aria-label','Record'); }
-  if(t){ t.classList.remove('on'); t.textContent=$('#v_txt')?.value.trim()?'Tap to keep recording':'Tap to record'; }
+  clearInterval(S.recT); S.recT=null;
+  if(b){ b.classList.toggle('on',on); b.innerHTML=on?ICO_STOP:ic('mic',30); b.setAttribute('aria-label',on?'Stop recording':'Record'); }
+  if(t){ t.classList.toggle('on',on); if(on){ relojMic(); S.recT=setInterval(relojMic,500); } else t.textContent=$('#v_txt')?.value.trim()?'Tap to keep recording':'Tap to record'; }
+}
+function pararMic(){
+  if(!S.grabando){ uiMic(false); return; }
+  S.grabando=false; uiMic(false);
+  try{ S.sr?.stop(); }catch(e){}
 }
 function relojMic(){ const t=$('#v_tm'); if(!t||!S.recIni) return; const s=Math.floor((Date.now()-S.recIni)/1000); t.textContent=`Recording ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 function micVoz(){
-  if(S.rec) return pararMic();
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
-  const r=new SR(); r.lang='es-DO'; r.continuous=true; r.interimResults=false;
-  const base=()=>$('#v_txt');
-  r.onresult=e=>{ for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal){ const t=base(); if(t) t.value=(t.value?t.value.trim()+' ':'')+e.results[i][0].transcript.trim(); } };
-  r.onerror=e=>{ if(e.error==='no-speech') return; pararMic(); if(e.error!=='aborted') toast('Microphone: '+e.error+'. You can use the keyboard microphone instead.',5000); };
-  r.onend=()=>{ if(S.rec===r){ try{ r.start(); }catch(e){ pararMic(); } } };
-  try{ r.start(); }catch(e){ return toast('Microphone not available'); }
-  S.rec=r; S.recIni=Date.now();
-  const b=$('#v_mic'), t=$('#v_tm');
-  b.classList.add('on'); b.innerHTML=ICO_STOP; b.setAttribute('aria-label','Stop recording');
-  t.classList.add('on'); relojMic(); S.recT=setInterval(relojMic,500);
+  if(S.grabando) return pararMic();
+  const r=reconocedor(); if(!r) return;
+  S.grabando=true; S.recIni=Date.now(); uiMic(true);
+  if(!S.srActivo){ try{ r.start(); S.srActivo=true; }catch(e){ S.grabando=false; uiMic(false); toast('Microphone not available'); } }
 }
 async function procesarVoz(){
   pararMic();
@@ -2252,14 +2260,31 @@ function initFab(){
   const it=[['scan','Scan',0,`<input type="file" accept="image/*" hidden onchange="fabTog(false);escanearHome(this)">`,''],
     ['scanmulti','Multiple',1,`<input type="file" accept="image/*" multiple hidden onchange="fabTog(false);escanearVarias(this)">`,''],
     ['receipt','Expense',2,'',"fabTog(false);formGasto()"],
-    ['note','Task',3,'',"fabTog(false);formTareaRapida(S.tab==='notas'&&S.tv==='man'?manana():hoy())"],
-    ['mic','Voice',4,'',"fabTog(false);formVoz()"]];
-  const R=215, ang=[0,18,36,54,72];
+    ['note','Task',3,'',"fabTog(false);formTareaRapida(S.tab==='notas'&&S.tv==='man'?manana():hoy())"]];
+  const R=200, ang=[0,21.9,46.6,71.2];
   $('#fabw').innerHTML=it.map(([ic_,l,i,inp,act])=>{ const a=ang[i]*Math.PI/180, x=(-R*Math.sin(a)+12).toFixed(0), y=(-R*Math.cos(a)-24).toFixed(0), pl=(i===2||i===3)?' plus':'';
     return inp?`<label class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" aria-label="${l}">${ic(ic_,22)}${inp}<span>${l}</span></label>`
       :`<button class="fi${pl}" style="--x:${x}px;--y:${y}px;--i:${i}" onclick="${act}" aria-label="${l}">${ic(ic_,22)}<span>${l}</span></button>`; }).join('')+
-    `<button class="fb" onclick="fabTog()" aria-label="Add">${ic('plus',28)}</button>`;
+    `<button class="fb" id="fabbtn" onclick="fabClick(event)" aria-label="Add. Hold to record a voice note">${ic('plus',28)}</button>`;
+  const b=$('#fabbtn');
+  b.addEventListener('pointerdown',fabDown);
+  window.addEventListener('pointerup',fabUp,true); window.addEventListener('pointercancel',fabUp,true);
+  b.addEventListener('pointerleave',()=>{ if(!S.fabLP) fabCancel(); });
+  b.addEventListener('contextmenu',e=>e.preventDefault());
 }
+/* Hold the green + for about a second: opens the voice note; recording starts when you let go */
+function fabDown(e){
+  fabCancel(); S.fabLP=false;
+  if($('#fabw').classList.contains('open')) return;
+  S.fabT=setTimeout(()=>{ S.fabT=null; S.fabLP=true; try{ navigator.vibrate&&navigator.vibrate(30); }catch(x){}
+    $('#fabbtn').classList.add('lp'); formVoz(); const t=$('#v_tm'); if(t) t.textContent='Let go to start recording'; },800);
+}
+function fabCancel(){ if(S.fabT){ clearTimeout(S.fabT); S.fabT=null; } }
+function fabUp(){
+  fabCancel(); $('#fabbtn')?.classList.remove('lp');
+  if(S.fabLP){ S.fabLP=false; S.fabNoClick=true; setTimeout(()=>{S.fabNoClick=false;},450); if($('#v_mic')) micVoz(); else setTimeout(()=>$('#v_txt')?.focus(),50); }
+}
+function fabClick(e){ if(S.fabNoClick){ S.fabNoClick=false; e.preventDefault(); return; } fabTog(); }
 initFab();
 </script>
 </body>
