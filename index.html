@@ -158,7 +158,7 @@ input[type=date],input[type=time]{height:46px;line-height:normal}
 .btn{border-radius:24px;padding:12px 18px}
 .btn.sec{background:#e8ecea}
 .tag{background:#e8ecea}
-nav{left:14px;right:92px;bottom:calc(14px + env(safe-area-inset-bottom));padding:6px 4px;background:#fff;border:1px solid #e6eae8;border-radius:34px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
+nav{transform:translateZ(0);left:14px;right:92px;bottom:calc(14px + env(safe-area-inset-bottom));padding:6px 4px;background:#fff;border:1px solid #e6eae8;border-radius:34px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
 nav button{font-size:0;gap:0;padding:0;height:46px;color:#8b9298;align-items:center;justify-content:center}
 nav button svg{width:23px;height:23px}
 nav button.on{color:var(--tx)}
@@ -2462,6 +2462,19 @@ function fabUp(){
 }
 function fabClick(e){ if(S.fabNoClick){ S.fabNoClick=false; e.preventDefault(); return; } fabTog(); }
 initFab();
+/* iPhone: after the keyboard closes, fixed bars can stay stuck halfway up the screen. Put them back in place. */
+(function(){
+  const vv=window.visualViewport;
+  const campo=el=>el&&el.matches&&el.matches('input,textarea,select,[contenteditable]');
+  function recolocar(){
+    ['nav','fabw'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; const d=el.style.display; el.style.display='none'; void el.offsetHeight; el.style.display=d; });
+    const y=window.scrollY; window.scrollTo(window.scrollX,y+1); window.scrollTo(window.scrollX,y);
+  }
+  if(vv){ let alto=vv.height; vv.addEventListener('resize',()=>{ if(vv.height>alto+60) setTimeout(recolocar,80); alto=vv.height; }); }
+  document.addEventListener('focusout',e=>{ if(campo(e.target)) setTimeout(()=>{ if(!campo(document.activeElement)) recolocar(); },350); });
+  window.addEventListener('pageshow',recolocar);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) setTimeout(recolocar,100); });
+})();
 </script>
 </body>
 </html>
