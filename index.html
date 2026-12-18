@@ -500,7 +500,7 @@ async function borrar(t,id){
 }
 
 /* ---------- Navigation ---------- */
-const TABS=[['inicio','home','Home'],['notas','note','TTD'],['gastos','receipt','Expenses'],['nomina','users','Payroll'],['galeria','image','Gallery'],['budgets','budget','Budgets']];
+const TABS=[['inicio','home','Home'],['notas','note','TTD'],['gastos','receipt','Expenses'],['nomina','users','Payroll'],['budgets','budget','Budgets'],['galeria','image','Gallery']];
 S.hist=[];
 function atras(){
   if(!$('#dlg').hidden){ $('#dlg').click(); return; }
@@ -2037,7 +2037,7 @@ function homeBudgets(){
 }
 function vBudgets(){
   const o=S.obras.find(x=>x.id===S.bobra);
-  if(!o) { S.bobra=null; return `<div class="s" style="margin:0 0 6px">Budgets</div>`+(ordenObras(true).map(o=>filaBudget(o)).join('')||'<div class="empty">Create a project in Database first.</div>'); }
+  if(!o) { S.bobra=null; return `<div class="s" style="margin:0 0 6px">Budgets</div>`+(ordenObras(true).map(o=>filaBudget(o,true)).join('')||'<div class="empty">Create a project in Database first.</div>'); }
   const r=resObra(o), pres=Object.fromEntries(presObra(o.id).map(p=>[p.partida,Number(p.monto)||0]));
   adicObra(o.id).forEach(a=>{ if(a.costos&&typeof a.costos==='object') Object.entries(a.costos).forEach(([k,v])=>{ pres[k]=(pres[k]||0)+(Number(v)||0); }); });
   const gs=S.gastos.filter(g=>g.obra_id===o.id);
