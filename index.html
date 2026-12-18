@@ -2020,7 +2020,6 @@ function bolaBudget(o){
   const tono=!hay?['#eceef0','var(--mut)','No budget']:p>100?['#f2a7a7','#b04848','Over budget']:p>=80?['#f3d98b','#9a7414','Close to limit']:['#8fd4bb','#2e7d5b','On track'];
   const R=62, C=2*Math.PI*R, d=C*Math.min(100,Math.max(0,p))/100;
   const m0=n=>'RD$ '+Math.round(Number(n)||0).toLocaleString('en-US');
-  const linea=hay?`${m0(r.gast)} / ${m0(r.total)}`:`${m0(r.gast)} spent`, larga=linea.length>25;
   return `<button onclick="S.bobra='${o.id}';ir('budgets',1)" style="border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--tx);min-width:0;cursor:pointer">
     <div style="position:relative;width:148px;height:148px;border-radius:50%;background:#fff;box-shadow:0 2px 12px rgba(120,130,150,.13)">
       <svg width="148" height="148" viewBox="0 0 148 148" aria-hidden="true" style="position:absolute;inset:0"><circle cx="74" cy="74" r="${R}" fill="none" stroke="#eceef0" stroke-width="11"/>${hay?`<circle cx="74" cy="74" r="${R}" fill="none" stroke="${tono[0]}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 74 74)"/>`:''}</svg>
@@ -2029,7 +2028,10 @@ function bolaBudget(o){
         <span style="font-size:11px;font-weight:600;color:var(--mut)">${tono[2]}</span></div></div>
     <span style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="width:10px;height:10px;border-radius:50%;flex:none;background:${col}"></span>${esc(o.nombre)}</span>
     ${o.estado!=='activa'?`<span class="tag p" style="margin-top:-2px">${STATUS_LBL[o.estado]||o.estado}</span>`:''}
-    <span style="font-size:${larga?11:12}px;color:var(--mut);text-align:center;line-height:1.35;margin-top:-2px">${hay&&larga?`${m0(r.gast)} /<br>${m0(r.total)}`:linea}</span>
+    <span style="display:grid;grid-template-columns:auto auto;column-gap:6px;row-gap:1px;align-items:baseline;font-size:12px;line-height:1.3;margin-top:-1px">
+      <span style="font-size:10px;font-weight:700;letter-spacing:.03em;color:var(--mut);text-align:right">SPENT</span><b style="white-space:nowrap;color:var(--tx)">${m0(r.gast)}</b>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.03em;color:#a3abb1;text-align:right">BUDGET</span><span style="white-space:nowrap;color:#8a949b">${hay?m0(r.total):'—'}</span>
+    </span>
   </button>`;
 }
 function filaBudget(o,compact){
