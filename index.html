@@ -304,6 +304,47 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #app>main{flex:1 1 auto;min-height:0;width:100%;box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 #login{height:100%;overflow-y:auto}
 .sheet-body>h2:first-child{position:sticky;top:-16px;z-index:3;background:var(--bg);margin:-16px -16px 6px;padding:16px 16px 8px}
+.tc-top{display:flex;align-items:center;justify-content:space-between}
+.tc-edit{height:32px;padding:0 13px;border:1px solid var(--bd);border-radius:999px;background:#fff;color:var(--accd);font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.tcard{background:#fff;border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(30,40,50,.06)}
+.tc-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.tc-est,.tc-obra{height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;background:#eef0f1;color:#4f575d}
+.tc-est i,.tc-obra i{width:8px;height:8px;border-radius:50%;background:#b9c0c4}
+.tc-est.proceso{background:#fff3c4;color:#7a5b00}.tc-est.proceso i{background:#f0c419}
+.tc-est.parada{background:#fbe1e1;color:#9b2c2c}.tc-est.parada i{background:#d14f4f}
+.tc-est.done{background:#e4f2ea;color:#2e6e53}.tc-est.done i{background:var(--accd)}
+.tc-tit{margin:0 0 14px;font-size:22px;line-height:1.25;font-weight:800;word-break:break-word}
+.tc-tit.hecha{color:var(--mut);text-decoration:line-through}
+.tc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tc-grid>div{background:#f3f6f4;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.tc-grid span,.tc-notas span{font-size:11px;font-weight:700;color:#5b6770;letter-spacing:.06em}
+.tc-grid b{font-size:15px;overflow-wrap:anywhere}
+.tc-notas{margin-top:14px}.tc-notas p{margin:4px 0 0;font-size:15px;line-height:1.5;color:#3a4146;white-space:pre-line;overflow-wrap:anywhere}
+.tc-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:15px}
+.tc-hd em{font-style:normal;color:#8a949b;font-weight:600}
+.tc-add{height:32px;padding:0 12px;border-radius:999px;background:#e4f2ea;color:#2e6e53;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.tc-media{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tc-m{position:relative;aspect-ratio:1/1;border:0;border-radius:14px;padding:0;overflow:hidden;background:#e7ebe9;cursor:pointer}
+.tc-m img,.tc-m video,.foto video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.tc-m .pl,.foto .pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.tc-m .du{position:absolute;right:6px;bottom:6px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);border-radius:6px;padding:1px 5px}
+.tc-m .du:empty{display:none}
+.foto video{width:96px;height:96px;border-radius:8px;border:1px solid var(--bd);background:#ddd}
+.foto a{position:relative;display:block}
+.tc-st{width:100%;min-height:44px;border:0;background:none;padding:0;display:flex;align-items:center;gap:10px;text-align:left;color:var(--tx);font-size:15px;cursor:pointer}
+.tc-st .bx{width:22px;height:22px;flex:none;border-radius:7px;border:2px solid #c5ccc9;background:#fff;display:flex;align-items:center;justify-content:center;color:#fff}
+.tc-st.on .bx{background:var(--accd);border-color:var(--accd)}
+.tc-st.on .tx{color:#8a949b;text-decoration:line-through}
+.tc-done{width:100%;height:50px;border-radius:16px;font-size:16px;margin-top:2px}
+.tc-done:not(.sec){background:var(--accd);color:#fff}
+#visor{position:fixed;inset:0;z-index:60;background:#0e1113;display:flex;flex-direction:column}
+#visor[hidden]{display:none}
+#visor .vs-top{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;color:#fff;font-size:14px;font-weight:600}
+#visor .vs-top button{width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:16px;cursor:pointer}
+#visor .vs-main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+#visor img,#visor video{max-width:100%;max-height:100%;object-fit:contain}
+#visor .vs-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:26px;cursor:pointer}
+#visor .vs-nav.l{left:10px}#visor .vs-nav.r{right:10px}
 .sheet-body>.h.fijo{position:sticky;top:-16px;z-index:3;background:var(--bg);margin:-16px -16px 8px;padding:16px 16px 10px;box-shadow:0 1px 0 var(--bd)}
 </style>
 </head>
@@ -1421,14 +1462,13 @@ async function marcarTarea(id,val){
   if($('#tlist')) $('#tlist').innerHTML=listaTareas(S.notaId);
   if($('#sublist')){ $('#sublist').innerHTML=listaSubs(S.tareaId); if($('#t_hecho')) $('#t_hecho').checked=!!S.tareas.find(x=>x.id===S.tareaId)?.hecho; }
 }
-function abrirTarea(id){
-  guardarCabecera();
+function editarTarea(id){
   const t=S.tareas.find(x=>x.id===id); if(!t) return;
   S.tareaId=id; S.fotosTmp=[...(t.fotos||[])]; S.fotosDir='tareas/';
   const emps=S.empleados.filter(e=>e.activo);
   const nombres=[...emps.map(e=>e.nombre), ...S.suplidores.map(s=>s.nombre)];
   const otro=!!t.encargado && !nombres.includes(t.encargado);
-  abrir(`<div class="h"><button class="btn sm sec" onclick="volverNota()">‹ Back</button><h2>Task</h2><span style="width:60px"></span></div>
+  abrir(`<div class="h"><button class="btn sm sec" onclick="abrirTarea('${id}')">‹ Back</button><h2>Edit task</h2><span style="width:60px"></span></div>
   <label class="chk"><input type="checkbox" id="t_hecho" ${t.hecho?'checked':''}> Done</label>
   <label>Task</label><input id="t_txt" value="${esc(t.texto)}">
   <label>Assigned to</label><select id="t_enc" onchange="$('#t_enc2').hidden=this.value!=='__otro'">
@@ -1440,13 +1480,94 @@ function abrirTarea(id){
   <div class="row top"><div><label>Due date</label><input type="date" id="t_fecha" value="${t.fecha_limite||''}"></div><div><label>Start time</label><input type="time" id="t_hora" value="${t.hora_inicio||''}"></div></div>
   <label>Project (place)</label><select id="t_obra">${obraOpts(t.obra_id)}</select>
   <label>Notes</label><textarea id="t_notas" onblur="this.value=guionesVoz(this.value)" style="min-height:90px" placeholder="Details for the person">${esc(t.notas||'')}</textarea>
-  ${bloqueFotos()}
+  ${bloqueFotos(true)}
   <div class="h" style="margin-top:16px"><h2>Subtasks</h2></div>
   <div id="sublist">${listaSubs(id)}</div>
   <div class="row" style="margin-top:8px"><input id="st_nueva" placeholder="New subtask" onkeydown="if(event.key==='Enter')agregarSub()"><button class="btn sm" onclick="agregarSub()">Add</button></div>
-  <div class="row" style="margin-top:20px"><button class="btn bad" onclick="borrarTarea('${id}')">Delete</button><button class="btn sec" onclick="volverNota()">Cancel</button><button class="btn" onclick="guardarTarea()">Save</button></div>`);
+  <div class="row" style="margin-top:20px"><button class="btn bad" onclick="borrarTarea('${id}')">Delete</button><button class="btn sec" onclick="abrirTarea('${id}')">Cancel</button><button class="btn" onclick="guardarTarea()">Save</button></div>`);
   pintarFotos();
 }
+/* Task card: read-only view, small Edit button, photos & videos */
+const esVideo=p=>/\.(mp4|mov|m4v|webm)$/i.test(p||'');
+const DIAS_C=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MESES_C=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fechaLarga(f){ if(!f) return ''; const [y,m,d]=String(f).slice(0,10).split('-').map(Number); const dt=new Date(y,m-1,d); return `${DIAS_C[dt.getDay()]}, ${MESES_C[m-1]} ${d}`; }
+S.mUrls=S.mUrls||{};
+async function urlsMedia(paths){
+  const falta=paths.filter(p=>!S.mUrls[p]);
+  if(falta.length){ const {data}=await sb.storage.from(BUCKET).createSignedUrls(falta,3600); (data||[]).forEach((d,i)=>{ if(d?.signedUrl) S.mUrls[falta[i]]=d.signedUrl; }); }
+  return paths.map(p=>S.mUrls[p]||'');
+}
+const IC_EDIT='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
+const IC_PLAY='<svg width="14" height="14" viewBox="0 0 24 24" fill="#23272b" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+function abrirTarea(id){
+  guardarCabecera();
+  const t=S.tareas.find(x=>x.id===id); if(!t) return;
+  S.tareaId=id;
+  abrir(`<div class="h fijo tc-top"><button class="btn sm sec" onclick="volverNota()">‹ Back</button><button class="tc-edit" onclick="editarTarea('${id}')">${IC_EDIT} Edit</button></div><div id="tcard">${htmlCard(t)}</div>`);
+  pintarMediaCard();
+}
+function htmlCard(t){
+  const est=t.hecho?['done','Done']:t.estado==='proceso'?['proceso','In progress']:t.estado==='parada'?['parada','Stopped']:['','Not started'];
+  const subs=subsDe(t.id), media=t.fotos||[];
+  const cuando=[fechaLarga(t.fecha_limite), fh(t.hora_inicio)].filter(Boolean).join(' · ');
+  const late=!t.hecho&&t.fecha_limite&&t.fecha_limite<hoy();
+  return `<div class="tcard">
+    <div class="tc-chips"><span class="tc-est ${est[0]}"><i></i>${est[1]}</span>${t.obra_id?`<span class="tc-obra"><i style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:''}</div>
+    <h1 class="tc-tit ${t.hecho?'hecha':''}">${esc(t.texto)}</h1>
+    <div class="tc-grid"><div><span>ASSIGNED TO</span><b>${t.encargado?esc(t.encargado):'—'}</b></div><div><span>DUE</span><b class="${late?'vencida':''}">${cuando||'—'}</b></div></div>
+    ${t.notas?`<div class="tc-notas"><span>NOTES</span><p>${esc(t.notas)}</p></div>`:''}
+  </div>
+  <div class="tcard">
+    <div class="tc-hd"><b>Photos &amp; videos${media.length?` <em>· ${media.length}</em>`:''}</b><label class="tc-add">${ic('camera',15)} Add<input type="file" accept="image/*,video/*" multiple hidden onchange="mediaCard(this)"></label></div>
+    <div id="tc_media" class="tc-media">${media.length?media.map((p,i)=>`<button class="tc-m" onclick="verMediaCard(${i})" aria-label="${esVideo(p)?'Video':'Photo'} ${i+1}"></button>`).join(''):'<div class="s">No photos or videos yet.</div>'}</div>
+    <div id="tc_sub" class="s"></div>
+  </div>
+  ${subs.length?`<div class="tcard"><div class="tc-hd"><b>Subtasks <em>· ${subs.filter(x=>x.hecho).length} of ${subs.length}</em></b></div>
+    ${subs.map(x=>`<button class="tc-st ${x.hecho?'on':''}" onclick="subCard('${x.id}',${!x.hecho})"><span class="bx">${x.hecho?ic('check',13):''}</span><span class="tx">${esc(x.texto)}</span></button>`).join('')}</div>`:''}
+  <button class="btn tc-done ${t.hecho?'sec':''}" onclick="hechoCard()">${t.hecho?'Mark as not done':'Mark as done'}</button>`;
+}
+function refrescarCard(){
+  const t=S.tareas.find(x=>x.id===S.tareaId), box=$('#tcard'); if(!t||!box) return;
+  const y=$('#sheetBody').scrollTop; box.innerHTML=htmlCard(t); $('#sheetBody').scrollTop=y; pintarMediaCard();
+}
+async function pintarMediaCard(){
+  const t=S.tareas.find(x=>x.id===S.tareaId); const box=$('#tc_media'); if(!t||!box||!(t.fotos||[]).length) return;
+  const us=await urlsMedia(t.fotos);
+  box.querySelectorAll('.tc-m').forEach((b,i)=>{ const p=t.fotos[i], u=us[i]; if(!u) return;
+    b.innerHTML=esVideo(p)?`<video src="${u}#t=0.1" muted playsinline preload="metadata" onloadedmetadata="durVid(this)"></video><span class="pl">${IC_PLAY}</span><span class="du"></span>`:`<img src="${u}" alt="" loading="lazy">`; });
+}
+function durVid(v){ const d=v.duration; if(!isFinite(d)) return; const s=Math.round(d); const el=v.parentNode.querySelector('.du'); if(el) el.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+async function verMediaCard(i){ const t=S.tareas.find(x=>x.id===S.tareaId); if(!t) return; const us=await urlsMedia(t.fotos); visor(t.fotos.map((p,k)=>({u:us[k],v:esVideo(p)})),i); }
+async function subCard(sid,v){ await marcarTarea(sid,v); refrescarCard(); }
+async function hechoCard(){ const t=S.tareas.find(x=>x.id===S.tareaId); if(!t) return; await marcarTarea(t.id,!t.hecho); refrescarCard(); toast(t.hecho?'Done':'Reopened'); }
+async function mediaCard(input){
+  const files=[...input.files]; input.value=''; const t=S.tareas.find(x=>x.id===S.tareaId); if(!t||!files.length) return;
+  const nuevas=[]; const msg=x=>{ const el=$('#tc_sub'); if(el) el.textContent=x; };
+  for(const f of files){ try{ nuevas.push(await subirMedia(f,'tareas/',msg)); }catch(e){ toast(e.message,6000); } }
+  msg('');
+  if(!nuevas.length) return;
+  const fotos=[...(t.fotos||[]),...nuevas];
+  const {error}=await sb.from('tareas').update({fotos}).eq('id',t.id);
+  if(error){ await sb.storage.from(BUCKET).remove(nuevas); return toast('Error: '+error.message); }
+  t.fotos=fotos; refrescarCard(); toast(nuevas.length>1?nuevas.length+' files added':'Added');
+}
+/* Full-screen viewer for photos and videos */
+function visor(items,i){
+  S.vis={items,i}; let el=$('#visor');
+  if(!el){ el=document.createElement('div'); el.id='visor'; document.body.appendChild(el);
+    let x0=null; el.addEventListener('touchstart',e=>{ x0=e.touches[0].clientX; },{passive:true});
+    el.addEventListener('touchend',e=>{ if(x0===null) return; const dx=e.changedTouches[0].clientX-x0; x0=null; if(Math.abs(dx)>60) pasoVisor(dx<0?1:-1); }); }
+  pintarVisor();
+}
+function pintarVisor(){
+  const el=$('#visor'), V=S.vis; if(!el||!V) return; const it=V.items[V.i], n=V.items.length;
+  el.innerHTML=`<div class="vs-top"><span>${V.i+1} of ${n}</span><button onclick="cerrarVisor()" aria-label="Close">✕</button></div>
+    <div class="vs-main">${it.v?`<video src="${it.u}" controls autoplay playsinline></video>`:`<img src="${it.u}" alt="">`}</div>
+    ${n>1?`<button class="vs-nav l" onclick="pasoVisor(-1)" aria-label="Previous">‹</button><button class="vs-nav r" onclick="pasoVisor(1)" aria-label="Next">›</button>`:''}`;
+  el.hidden=false;
+}
+function pasoVisor(d){ const V=S.vis; if(!V||V.items.length<2) return; V.i=(V.i+d+V.items.length)%V.items.length; pintarVisor(); }
+function cerrarVisor(){ const el=$('#visor'); if(el){ el.innerHTML=''; el.hidden=true; } S.vis=null; }
 function listaSubs(tid){
   return subsDe(tid).map(s=>`<div class="task ${s.hecho?'done':''}">
     <input type="checkbox" ${s.hecho?'checked':''} onchange="marcarTarea('${s.id}',this.checked)">
@@ -1477,7 +1598,7 @@ async function guardarTarea(){
   if(error) return toast('Error: '+error.message);
   Object.assign(t,d);
   if(hecho!==!!t.hecho) await marcarTarea(t.id,hecho);
-  volverNota(); toast('Saved');
+  abrirTarea(t.id); toast('Saved');
 }
 function volverNota(){ S.tareaId=null; if(S.desdeDia){ S.desdeDia=false; cerrar(); S.quiet=1; render(); return; } abrirNota(S.notaId); }
 async function borrarTareaSwipe(id){
@@ -1740,15 +1861,81 @@ function vDatabase(){
 }
 
 /* Photos (suppliers, employees, invoices) */
-const bloqueFotos = () => `<label>Photos</label><div id="s_fotos" class="fotos"></div>
-  <label class="addfoto">${ic('camera',20)} Add photo<input type="file" accept="image/*" multiple hidden onchange="subirFotos(this)"></label>
+const bloqueFotos = vid => `<label>${vid?'Photos &amp; videos':'Photos'}</label><div id="s_fotos" class="fotos"></div>
+  <label class="addfoto">${ic('camera',20)} ${vid?'Add photo or video':'Add photo'}<input type="file" accept="${vid?'image/*,video/*':'image/*'}" multiple hidden onchange="subirFotos(this)"></label>
   <span id="s_subiendo" class="s"></span>`;
 async function pintarFotos(){
   const box=$('#s_fotos'); if(!box) return;
   if(!S.fotosTmp.length){ box.innerHTML='<div class="s">No photos</div>'; return; }
-  const {data}=await sb.storage.from(BUCKET).createSignedUrls(S.fotosTmp,3600);
-  box.innerHTML=S.fotosTmp.map((p,i)=>{const u=data?.[i]?.signedUrl||'';
-    return `<div class="foto"><a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="photo"></a><button onclick="quitarFoto(${i})">✕</button></div>`}).join('');
+  const lista=[...S.fotosTmp], us=await urlsMedia(lista);
+  box.innerHTML=lista.map((p,i)=>{const u=us[i];
+    return `<div class="foto">${esVideo(p)?`<a href="#" onclick="event.preventDefault();verFotoTmp(${i})"><video src="${u}#t=0.1" muted playsinline preload="metadata"></video><span class="pl">${IC_PLAY}</span></a>`:`<a href="#" onclick="event.preventDefault();verFotoTmp(${i})"><img src="${u}" alt="photo"></a>`}<button onclick="quitarFoto(${i})">✕</button></div>`}).join('');
+}
+async function verFotoTmp(i){ const us=await urlsMedia(S.fotosTmp); visor(S.fotosTmp.map((p,k)=>({u:us[k],v:esVideo(p)})),i); }
+/* Videos: shrink to about WhatsApp quality (max 854 px, ~1.2 Mbps) before uploading */
+const VID_MAX_SEG=180, VID_SIN_COMPRIMIR=8*1048576, SUBIDA_MAX=50*1048576;
+async function comprimirVideo(file,prog){
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream) return null;
+  const url=URL.createObjectURL(file), v=document.createElement('video');
+  v.playsInline=true; v.setAttribute('playsinline',''); v.preload='auto'; v.src=url;
+  v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);
+  let ac=null;
+  try{
+    await new Promise((ok,mal)=>{ v.onloadedmetadata=ok; v.onerror=()=>mal(new Error('This video format is not supported')); });
+    const dur=v.duration;
+    if(isFinite(dur)&&dur>VID_MAX_SEG) throw new Error(`Videos can be up to ${VID_MAX_SEG/60} minutes`);
+    if(!v.videoWidth) return null;
+    const k=Math.min(1,854/Math.max(v.videoWidth,v.videoHeight));
+    const c=document.createElement('canvas'); c.width=Math.round(v.videoWidth*k/2)*2; c.height=Math.round(v.videoHeight*k/2)*2;
+    const g=c.getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,c.width,c.height);
+    const tracks=[...c.captureStream(30).getVideoTracks()];
+    try{ ac=new (window.AudioContext||window.webkitAudioContext)(); const dst=ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dst); tracks.push(...dst.stream.getAudioTracks()); }catch(e){ ac=null; }
+    const mime=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported?.(m))||'';
+    const op={videoBitsPerSecond:1200000,audioBitsPerSecond:96000}; if(mime) op.mimeType=mime;
+    const rec=new MediaRecorder(new MediaStream(tracks),op), partes=[];
+    rec.ondataavailable=e=>{ if(e.data&&e.data.size) partes.push(e.data); };
+    const parado=new Promise(ok=>rec.onstop=ok);
+    let vivo=true;
+    const pinta=()=>{ if(!vivo) return; g.drawImage(v,0,0,c.width,c.height);
+      if(prog&&isFinite(dur)&&dur>0) prog(Math.min(99,Math.round(v.currentTime/dur*100)));
+      v.requestVideoFrameCallback?v.requestVideoFrameCallback(pinta):requestAnimationFrame(pinta); };
+    if(ac&&ac.state==='suspended') await ac.resume().catch(()=>{});
+    const fin=new Promise(ok=>v.onended=ok);
+    await v.play();
+    rec.start(1000); pinta();
+    await fin;
+    vivo=false; g.drawImage(v,0,0,c.width,c.height); rec.stop(); await parado;
+    const type=((rec.mimeType||mime||'video/webm').split(';')[0])||'video/webm';
+    const blob=new Blob(partes,{type});
+    if(!blob.size) return null;
+    return {blob,type,ext:type.includes('mp4')?'mp4':'webm'};
+  } finally { vivo=false; try{ v.pause(); }catch(e){} v.remove(); URL.revokeObjectURL(url); if(ac) ac.close().catch(()=>{}); }
+}
+async function subirMedia(f,dir,msg){
+  msg=msg||(()=>{});
+  if((f.type||'').startsWith('video/')||/\.(mov|mp4|m4v|webm)$/i.test(f.name||'')){
+    let out=null;
+    if(f.size>VID_SIN_COMPRIMIR){
+      msg(' Compressing video… keep the app open');
+      try{ out=await comprimirVideo(f,p=>msg(` Compressing video… ${p}% · keep the app open`)); }
+      catch(e){ if(/minutes/.test(e.message)) throw e; out=null; }
+      if(out&&out.blob.size>=f.size) out=null;
+    }
+    if(!out){ const ext=((f.name||'').split('.').pop()||'mp4').toLowerCase(); out={blob:f,type:f.type||'video/mp4',ext:/^(mov|mp4|m4v|webm)$/.test(ext)?ext:'mp4'}; }
+    if(out.blob.size>SUBIDA_MAX) throw new Error('This video is too large. Try a shorter one.');
+    msg(' Uploading video…');
+    const path=`${dir}${crypto.randomUUID()}.${out.ext}`;
+    const {error}=await sb.storage.from(BUCKET).upload(path,out.blob,{contentType:out.type});
+    if(error) throw new Error('Video upload error: '+error.message);
+    return path;
+  }
+  msg(' Uploading…');
+  const blob=await reducir(f);
+  const path=`${dir}${crypto.randomUUID()}.jpg`;
+  const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg'});
+  if(error) throw new Error('Photo upload error: '+error.message);
+  return path;
 }
 function reducir(file,max=1600,q=0.82){
   return new Promise((ok,mal)=>{
@@ -1763,15 +1950,10 @@ function reducir(file,max=1600,q=0.82){
 }
 async function subirFotos(input){
   const files=[...input.files]; input.value='';
+  const msg=x=>{ const el=$('#s_subiendo'); if(el) el.textContent=x; };
   for(const f of files){
-    $('#s_subiendo').textContent=' Uploading…';
-    try{
-      const blob=await reducir(f);
-      const path=`${S.fotosDir}${crypto.randomUUID()}.jpg`;
-      const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg'});
-      if(error) throw error;
-      S.fotosTmp.push(path);
-    }catch(e){ toast('Photo upload error: '+e.message); }
+    try{ S.fotosTmp.push(await subirMedia(f,S.fotosDir,msg)); }
+    catch(e){ toast(e.message,6000); }
   }
   $('#s_subiendo').textContent=' Remember to tap Save.';
   pintarFotos();
