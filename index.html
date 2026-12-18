@@ -2048,7 +2048,8 @@ function vBudgets(){
     return `<div style="margin-bottom:12px"><div class="item" style="padding:0"><div class="t" style="font-size:14px">${esc(n)}</div><div class="s">${b>0?fmt(g)+' / '+fmt(b):fmt(g)+(g>0?' · no budget':'')}</div></div>${barra(p,null,6)}${b>0?`<div class="s" style="margin-top:3px">${b-g>=0?'Available '+fmt(b-g):'Over by '+fmt(g-b)}</div>`:''}</div>`; };
   const cli=Number(o.precio_cliente)||0, contrato=cli>0?cli+r.adicP:r.total, cobPct=contrato>0?r.cob/contrato*100:0;
   const ganE=contrato-r.total, ganH=r.cob-r.gast, mg=contrato>0?Math.round(ganE/contrato*100):0;
-  const tile=(lbl,val,sub,tono)=>`<div style="background:${tono==='v'?'#e6f4ec':'#f6f8f7'};border-radius:12px;padding:10px 12px;min-width:0"><div style="font-size:11px;font-weight:700;color:${tono==='v'?'#2e6e53':'var(--mut)'}">${lbl}</div><div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${tono==='v'?'color:#1f5e3a':''}">${val}</div>${sub?`<div style="font-size:12px;color:${tono==='v'?'#2e6e53':'var(--mut)'}">${sub}</div>`:''}</div>`;
+  const TONOS={r:['#fbe3e3','#9b3b3b','#7f2c2c'],a:['#fbf1cc','#7a5a0d','#5f4508'],v:['#e6f4ec','#2e6e53','#1f5e3a'],z:['#e0ebf8','#2c4a73','#1f3a5f']};
+  const tile=(lbl,val,sub,tono)=>{ const [bg,lb,tx]=TONOS[tono]; return `<div style="background:${bg};border-radius:12px;padding:10px 12px;min-width:0"><div style="font-size:11px;font-weight:700;color:${lb}">${lbl}</div><div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${tx}">${val}</div>${sub?`<div style="font-size:12px;color:${lb}">${sub}</div>`:''}</div>`; };
   const adics=adicObra(o.id).slice().sort((x,y)=>String(x.fecha).localeCompare(String(y.fecha)));
   const presO=Object.fromEntries(presObra(o.id).map(p=>[p.partida,Number(p.monto)||0]));
   S.bAbierto=S.bAbierto??null;
@@ -2056,10 +2057,10 @@ function vBudgets(){
   <div class="card">
     <div class="item" style="padding:0;margin-bottom:10px"><div class="t" style="font-size:18px">${esc(o.nombre)}</div><span class="tag ${o.estado==='activa'?'d':'p'}">${STATUS_LBL[o.estado]||o.estado}</span></div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-      ${tile('CONTRACT',fmt(contrato),'','')}
-      ${tile('COST BUDGET',fmt(r.total),'','')}
+      ${tile('CONTRACT',fmt(contrato),'','z')}
+      ${tile('COST BUDGET',fmt(r.total),'','a')}
       ${tile('EXPECTED PROFIT',contrato>0?fmt(ganE):'—',contrato>0?mg+'% margin':'Set the client price','v')}
-      ${tile('PROFIT TO DATE',fmt(ganH),'collected − spent','')}
+      ${tile('PROFIT TO DATE',fmt(ganH),'collected − spent',ganH<0?'r':'v')}
     </div>
     <div class="item" style="padding:12px 0 0;font-size:13px"><span class="s">Spent</span><b>${fmt(r.gast)} of ${fmt(r.total)}</b></div>
     ${barra(r.pct,null,10)}
