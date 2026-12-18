@@ -226,6 +226,11 @@ nav button{position:relative}
 .ck:active{transform:scale(.88)}
 .tk.done .ck{background:var(--acc);border-color:var(--acc);color:#fff}
 .tk.done .tt{text-decoration:line-through;color:var(--mut)}
+.tk .sem{flex:none;width:40px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tk .sem i{width:24px;height:24px;border-radius:50%;border:2px dashed #cfd5d2;box-sizing:border-box;transition:background .15s,border-color .15s,transform .12s}
+.tk .sem:active i{transform:scale(.85)}
+.tk .sem.proceso i{background:#f7dc8c;border:2px solid #e8c45c}
+.tk .sem.parada i{background:#f4b6b6;border:2px solid #e48f8f}
 .tk .tx{flex:1;min-width:0;cursor:pointer}.tk .tt{font-weight:600;font-size:15px}
 .tk .mt{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--mut);margin-top:3px}
 .tk .mt svg{width:12px;height:12px;vertical-align:-1px}
@@ -291,6 +296,12 @@ header .hbtn.off{opacity:0;pointer-events:none}
 .dmini .dr i{width:10px;height:10px;border-radius:50%;flex:none}
 .dmini .dn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmini .dr b{font-size:13px;white-space:nowrap}
+/* fixed app shell: only the content area scrolls, so the bottom bar can't get stuck */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+#app:not([hidden]){position:fixed;inset:0;display:flex;flex-direction:column}
+#app>header{flex:none;position:relative}
+#app>main{flex:1 1 auto;min-height:0;width:100%;box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+#login{height:100%;overflow-y:auto}
 </style>
 </head>
 <body>
@@ -490,9 +501,9 @@ S.hist=[];
 function atras(){
   if(!$('#dlg').hidden){ $('#dlg').click(); return; }
   if(!$('#sheet').hidden){ cerrarSeguro(); return; }
-  if(S.tab==='budgets'&&S.bobra){ S.bobra=null; render(); window.scrollTo(0,0); }
+  if(S.tab==='budgets'&&S.bobra){ S.bobra=null; render(); $('#view').scrollTop=0; }
 }
-function ir(t,keep){ if(t!==S.tab){ S.hist.push(S.tab); if(S.hist.length>20) S.hist.shift(); } if(t==='budgets'&&!keep) S.bobra=null; S.tab=t; render(); window.scrollTo(0,0); }
+function ir(t,keep){ if(t!==S.tab){ S.hist.push(S.tab); if(S.hist.length>20) S.hist.shift(); } if(t==='budgets'&&!keep) S.bobra=null; S.tab=t; render(); $('#view').scrollTop=0; }
 function render(){
   $('#nav').innerHTML = TABS.map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="ir('${k}')">${ic(i)}${l}${k==='notas'&&vencidas().length?`<i class="bdg">${vencidas().length}</i>`:''}</button>`).join('');
   $('#view').classList.toggle('noanim',!!S.quiet); S.quiet=0;
@@ -968,6 +979,7 @@ const estadoDe = a => !a ? '' : ((!a.estado||a.estado==='presente') && !a.presen
 const factorDia = a => { const e=estadoDe(a); return (e==='presente'||e==='tardanza')?1 : e==='parcial'?0.5 : e==='excusa'?(a.excusa_pagada?1:0) : 0; };
 const fue = a => ['presente','tardanza','parcial'].includes(estadoDe(a));
 /* Attendance per project: the day splits in equal parts among the projects marked */
+const GEN='general', nomOb=o=>o===GEN?'General':nomObra(o), colOb=o=>o===GEN?'#d4d4d8':colorObra(o);
 const conObra = k => k==='presente'||k==='tardanza'||k==='parcial';
 const obrasDe = a => Array.isArray(a?.obras)&&a.obras.length ? a.obras : (a?.obra_id?[a.obra_id]:[]);
 const fracTxt = f => ([[1,'1'],[1/2,'½'],[1/3,'⅓'],[1/4,'¼'],[1/5,'⅕'],[1/6,'⅙'],[1/8,'⅛']].find(x=>Math.abs(x[0]-f)<0.001)||[0,Math.round(f*100)+'%'])[1];
@@ -982,7 +994,7 @@ function costoObras(a){
 function costoPorObra(regs){
   const m={};
   regs.forEach(a=>costoObras(a).forEach(c=>{ const k=c.obra||''; (m[k]=m[k]||{obra:c.obra,monto:0,dias:0}); m[k].monto+=c.monto; m[k].dias+=c.dias; }));
-  return Object.values(m).sort((x,y)=>(!x.obra)-(!y.obra) || nomObra(x.obra).localeCompare(nomObra(y.obra)));
+  return Object.values(m).sort((x,y)=>(!x.obra)-(!y.obra) || nomOb(x.obra).localeCompare(nomOb(y.obra)));
 }
 const tarifaDiaria = e => r2((Number(e.sueldo)||0)/(DIAS_PERIODO[e.tipo_sueldo]||1));
 const pendAdel = id => sum(S.adelantos.filter(a=>a.empleado_id===id&&!a.descontado),a=>a.monto);
@@ -1012,7 +1024,7 @@ function vAsistencia(){
   });
   const cpo=costoPorObra(regsM);
   const cardCosto=cpo.length?`<div class="card"><div class="h"><h2>Labor cost by project</h2></div>
-    <table>${cpo.map(c=>`<tr><td>${c.obra?`<i class="dt" style="background:${colorObra(c.obra)}"></i>${esc(nomObra(c.obra))}`:'<span class="s">No project marked</span>'}</td><td class="n">${fmt(c.monto)}</td></tr>`).join('')}
+    <table>${cpo.map(c=>`<tr><td>${c.obra?`<i class="dt" style="background:${colOb(c.obra)}"></i>${esc(nomOb(c.obra))}`:'<span class="s">No project marked</span>'}</td><td class="n">${fmt(c.monto)}</td></tr>`).join('')}
     <tr><td><b>Total</b></td><td class="n"><b>${fmt(sum(cpo,c=>c.monto))}</b></td></tr></table></div>`:'';
   return `<div class="card">
     <div class="h"><button class="btn sm sec" onclick="mesCal(-1)">‹</button><h2>${titulo}</h2><button class="btn sm sec" onclick="mesCal(1)">›</button></div>
@@ -1046,12 +1058,12 @@ function filaDia(e){
   ${conObra(t.estado)?filaObras(e,t):''}`;
 }
 function filaObras(e,t){
-  const lista=S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id));
+  const lista=[{id:GEN,nombre:'General'},...S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id))];
   if(!lista.length) return '<div class="s" style="margin-top:6px">Add projects in Database to assign them.</div>';
   const n=t.ob.length, f=(t.estado==='parcial'?0.5:1)/(n||1);
-  const prev=n ? t.ob.map(o=>fracTxt(f)+' '+esc(nomObra(o))).join(' · ')+' · '+fmt(tarifaDiaria(e)*f)+(n>1?' each':'') : 'Tap the project(s) where he worked';
+  const prev=n ? t.ob.map(o=>fracTxt(f)+' '+esc(nomOb(o))).join(' · ')+' · '+fmt(tarifaDiaria(e)*f)+(n>1?' each':'') : 'Tap the project(s) where he worked';
   return `<div class="s" style="margin-top:8px">Project</div>
-  <div class="chips">${lista.map(o=>`<button class="${t.ob.includes(o.id)?'on':''}" onclick="togObraDia('${e.id}','${o.id}')"><i class="dt" style="background:${colorObra(o.id)}"></i>${esc(o.nombre)}</button>`).join('')}</div>
+  <div class="chips">${lista.map(o=>`<button class="${t.ob.includes(o.id)?'on':''}" onclick="togObraDia('${e.id}','${o.id}')"><i class="dt" style="background:${colOb(o.id)}"></i>${esc(o.nombre)}</button>`).join('')}</div>
   <div class="s" style="margin-top:6px">${prev}</div>`;
 }
 function togObraDia(eid,oid){
@@ -1071,7 +1083,7 @@ async function guardarDia(){
     if(!t.estado){ if(t.id) dels.push(t.id); continue; }
     const pag=t.estado==='excusa'&&t.pag, conHE=t.estado==='presente'||t.estado==='tardanza', ob=conObra(t.estado)?t.ob:[];
     ups.push({empleado_id:eid, fecha:S.diaF, estado:t.estado, presente:['presente','tardanza','parcial'].includes(t.estado)||pag,
-      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:ob[0]||null, obras:ob});
+      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:ob.find(x=>x!==GEN)||null, obras:ob});
   }
   if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'});
     if(error) return toast(/obras/.test(error.message)?'Run the attendance-projects SQL in Supabase first':'Error: '+error.message); }
@@ -1164,7 +1176,18 @@ function filaT(t,btn){
   const meta=[t.hora_inicio?`<span><b>${fh(t.hora_inicio)}</b></span>`:'', t.obra_id?`<span><i class="dt" style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:'', t.encargado?`<span>${ic('users',12)} ${esc(t.encargado)}</span>`:'', late?`<span class="vencida">${dias} day${dias>1?'s':''} late</span>`:'', subsDe(t.id).length?`<span>${ic('check',12)} ${subsDe(t.id).filter(x=>x.hecho).length}/${subsDe(t.id).length}</span>`:''].filter(Boolean).join('');
   return `<div class="tk ${t.hecho?'done':''}" data-tid="${t.id}"><button class="ck" onclick="hecharT(this,'${t.id}',${!t.hecho})" aria-label="Done">${ic('check',16)}</button>
     <div class="tx" onclick="abrirDesdeDia('${t.id}')"><div class="tt">${esc(t.texto)}</div>${meta?`<div class="mt">${meta}</div>`:''}</div>
+    ${!t.hecho?`<button class="sem ${t.estado||''}" onclick="semaforoT(this,'${t.id}')" aria-label="${SEM_TXT[t.estado||'']}"><i></i></button>`:''}
     ${btn&&!t.hecho?`<button class="mv" onclick="moverT('${t.id}','${btn[1]}')">${btn[0]}</button>`:''}</div>`;
+}
+/* Task light: tap to switch between none, yellow (in progress) and red (stopped) */
+const SEM_TXT={'':'Status: not started','proceso':'Status: in progress','parada':'Status: stopped'};
+async function semaforoT(el,id){
+  const t=S.tareas.find(x=>x.id===id); if(!t) return;
+  const antes=t.estado||'', nuevo=({'':'proceso',proceso:'parada',parada:''})[antes];
+  t.estado=nuevo||null; el.className='sem '+nuevo; el.setAttribute('aria-label',SEM_TXT[nuevo]);
+  const {error}=await sb.from('tareas').update({estado:nuevo||null}).eq('id',id);
+  if(error){ t.estado=antes||null; el.className='sem '+antes; el.setAttribute('aria-label',SEM_TXT[antes]);
+    toast(/estado/.test(error.message)?'Run the task status SQL in Supabase first':'Error: '+error.message,5000); }
 }
 function gruposT(ts,btn){
   const modo=S.tg||'obra', g={};
@@ -1284,6 +1307,8 @@ function mensajePlan(enc,f){
     m+=`\n\n*Proyecto: ${t.obra_id?nomObra(t.obra_id):'General'}*\nFecha: ${dia}${t.hora_inicio?`\nHora: ${fh(t.hora_inicio)}`:''}\nTarea: ${t.texto}`+(t.notas?`\nNotas: ${t.notas}`:'');
     const subs=subsDe(t.id).filter(x=>!x.hecho); if(subs.length) m+=`\nPasos:`+subs.map(x=>`\n- ${x.texto}`).join('');
   });
+  const esSup=!S.empleados.some(x=>x.nombre===enc)&&S.suplidores.some(x=>x.nombre===enc);
+  if(esSup) m+='\n\n*Recordatorio:*\n- Hora de llegada: 8:00 a. m.\n- Horario de trabajo: de 8:00 a. m. a 5:00 p. m.\n- Dejar el área de trabajo limpia y recogida al terminar.\n- Si necesitan ayuda de uno de nuestros empleados, favor solicitarla.\n- Hay fundas y sacos disponibles para la basura.';
   return m+'\n\nEnvíame fotos y videos y avísame cuando termines, por favor. Gracias.';
 }
 function formEnviarPlan(f){
@@ -1298,9 +1323,16 @@ function listaPlan(){
     return `<label class="asis" style="margin:0"><input type="checkbox" id="pl_${i}" ${c.tel?'checked':'disabled'} style="width:22px;height:22px;margin:0">
       <div class="nm"><div class="t">${esc(n)}</div><div class="s">${k} task${k>1?'s':''}${c.tel?'':' · no phone saved'}</div></div>${ok?`<span class="tag" style="background:#d3f1e1">Sent</span>`:''}</label>`; }).join('');
 }
+/* Opens WhatsApp itself (not a browser page), so coming back lands right in the app */
+function abrirWhatsApp(tel,texto){
+  const app='whatsapp://send?phone='+tel+'&text='+encodeURIComponent(texto);
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(ios){ location.href=app; return; }
+  window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(texto),'_blank');
+}
 function abrirWA(n){
   const c=contactoDe(n); if(!c.tel) return toast('No phone for '+n);
-  window.open('https://wa.me/'+c.tel+'?text='+encodeURIComponent(mensajePlan(n,S.planF)),'_blank'); S.planOk[n]=1;
+  abrirWhatsApp(c.tel,mensajePlan(n,S.planF)); S.planOk[n]=1;
 }
 function enviarPlan(){
   if(!S.planQ){ S.planQ=S.planP.filter((n,i)=>$('#pl_'+i)?.checked); if(!S.planQ.length) return toast('Select at least one person'); }
@@ -2171,9 +2203,9 @@ function dsAsistencia(d1,d2){
       rows:emps.map(e=>{const rs=as.filter(a=>a.empleado_id===e.id);
         return [e.nombre,cnt(rs,'presente'),cnt(rs,'tardanza'),cnt(rs,'parcial'),rs.filter(a=>estadoDe(a)==='excusa'&&a.excusa_pagada).length,rs.filter(a=>estadoDe(a)==='excusa'&&!a.excusa_pagada).length,cnt(rs,'ausente'),sum(rs,factorDia)];})},
     {t:'Detalle de asistencia', h:['Fecha','Empleado','Estado','Obras','Horas extra','Excusa pagada','Motivo'],
-      rows:as.map(a=>{const e=estadoDe(a), ob=conObra(e)?obrasDe(a):[];return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,ob.map(o=>(ob.length>1?fracTxt(1/ob.length)+' ':'')+nomObra(o)).join(', '),Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})},
+      rows:as.map(a=>{const e=estadoDe(a), ob=conObra(e)?obrasDe(a):[];return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,ob.map(o=>(ob.length>1?fracTxt(1/ob.length)+' ':'')+nomOb(o)).join(', '),Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})},
     {t:'Mano de obra por obra', h:['Obra','Días-hombre','Costo'],
-      rows:costoPorObra(as).map(c=>[c.obra?nomObra(c.obra):'Sin obra marcada',r2(c.dias),r2(c.monto)]), num:[2], sum:[2]}
+      rows:costoPorObra(as).map(c=>[c.obra?nomOb(c.obra):'Sin obra marcada',r2(c.dias),r2(c.monto)]), num:[2], sum:[2]}
   ];
 }
 function dsEmpleados(){
@@ -2403,11 +2435,11 @@ const ring=(p,col,txt)=>{ const r=19,c=2*Math.PI*r,d=c*Math.min(100,Math.max(0,p
 /* gestos */
 { let x0,y0,t0,sc=0,body=0,row=null,mov=false,hdl=false,pull=false;
   document.addEventListener('touchmove',e=>{ if(!pull) return; const t=e.touches[0], dx=t.clientX-x0, dy=t.clientY-y0; const p=$('#ptr');
-    if(dy<=0||Math.abs(dx)>Math.abs(dy)||window.scrollY>0){ p.style.opacity='0'; return; }
+    if(dy<=0||Math.abs(dx)>Math.abs(dy)||$('#view').scrollTop>0){ p.style.opacity='0'; return; }
     const k=Math.min(dy,130); p.style.transition='none'; p.style.opacity=String(Math.min(1,k/110)); p.style.transform='translateY('+(k*.45-34)+'px)';
     const sv=p.querySelector('svg'); if(sv) sv.style.transform='rotate('+(k*2.6)+'deg)'; },{passive:true});
   document.addEventListener('touchmove',e=>{ if(!row) return; const t=e.touches[0], dx=t.clientX-x0, dy=t.clientY-y0; if(!mov&&(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))){ row=null; return; } if(Math.abs(dx)>8){ mov=true; row.style.transition='none'; row.style.transform='translateX('+Math.max(-120,Math.min(120,dx))+'px)'; row.style.background=dx<0?'linear-gradient(90deg,transparent,#fbe3e3)':'linear-gradient(270deg,transparent,#dcefe4)'; } },{passive:true});
-  document.addEventListener('touchstart',e=>{ row=(e.target.closest&&!$('#app').hidden&&$('#sheet').hidden)?e.target.closest('.tk[data-tid]'):null; mov=false; const t=e.touches[0]; x0=t.clientX; y0=t.clientY; t0=Date.now(); sc=window.scrollY; body=e.target.closest&&e.target.closest('#sheetBody')?$('#sheetBody').scrollTop:-1;
+  document.addEventListener('touchstart',e=>{ row=(e.target.closest&&!$('#app').hidden&&$('#sheet').hidden)?e.target.closest('.tk[data-tid]'):null; mov=false; const t=e.touches[0]; x0=t.clientX; y0=t.clientY; t0=Date.now(); sc=$('#view').scrollTop; body=e.target.closest&&e.target.closest('#sheetBody')?$('#sheetBody').scrollTop:-1;
     hdl=body===0&&(t.clientY-$('#sheetBody').getBoundingClientRect().top)<46;
     pull=!$('#app').hidden&&$('#sheet').hidden&&$('#dlg').hidden&&!$('#drop').classList.contains('on')&&sc<=0&&!row&&!(e.target.closest&&e.target.closest('input,select,textarea,table,header,#fabw'));
     if(pull){ const p=$('#ptr'); if(!p.firstChild) p.innerHTML=ic('refresh',20); } },{passive:true});
@@ -2468,7 +2500,7 @@ initFab();
   const campo=el=>el&&el.matches&&el.matches('input,textarea,select,[contenteditable]');
   function recolocar(){
     ['nav','fabw'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; const d=el.style.display; el.style.display='none'; void el.offsetHeight; el.style.display=d; });
-    const y=window.scrollY; window.scrollTo(window.scrollX,y+1); window.scrollTo(window.scrollX,y);
+    window.scrollTo(0,0);
   }
   if(vv){ let alto=vv.height; vv.addEventListener('resize',()=>{ if(vv.height>alto+60) setTimeout(recolocar,80); alto=vv.height; }); }
   document.addEventListener('focusout',e=>{ if(campo(e.target)) setTimeout(()=>{ if(!campo(document.activeElement)) recolocar(); },350); });
