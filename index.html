@@ -2047,36 +2047,33 @@ function vBudgets(){
   const filaCat=(n,g,b)=>{ const p=b>0?g/b*100:(g>0?101:0);
     return `<div style="margin-bottom:12px"><div class="item" style="padding:0"><div class="t" style="font-size:14px">${esc(n)}</div><div class="s">${b>0?fmt(g)+' / '+fmt(b):fmt(g)+(g>0?' · no budget':'')}</div></div>${barra(p,null,6)}${b>0?`<div class="s" style="margin-top:3px">${b-g>=0?'Available '+fmt(b-g):'Over by '+fmt(g-b)}</div>`:''}</div>`; };
   const cli=Number(o.precio_cliente)||0, contrato=cli>0?cli+r.adicP:r.total, cobPct=contrato>0?r.cob/contrato*100:0;
-  return `<div class="h"><button class="btn sm sec" onclick="S.bobra=null;render()">← Budgets</button><button class="btn sm" onclick="formPresupuesto('${o.id}')">${r.base>0?'Edit budget':'Set budget'}</button></div>
+  const ganE=contrato-r.total, ganH=r.cob-r.gast, mg=contrato>0?Math.round(ganE/contrato*100):0;
+  const tile=(lbl,val,sub,tono)=>`<div style="background:${tono==='v'?'#e6f4ec':'#f6f8f7'};border-radius:12px;padding:10px 12px;min-width:0"><div style="font-size:11px;font-weight:700;color:${tono==='v'?'#2e6e53':'var(--mut)'}">${lbl}</div><div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${tono==='v'?'color:#1f5e3a':''}">${val}</div>${sub?`<div style="font-size:12px;color:${tono==='v'?'#2e6e53':'var(--mut)'}">${sub}</div>`:''}</div>`;
+  const adics=adicObra(o.id).slice().sort((x,y)=>String(x.fecha).localeCompare(String(y.fecha)));
+  const presO=Object.fromEntries(presObra(o.id).map(p=>[p.partida,Number(p.monto)||0]));
+  S.bAbierto=S.bAbierto??null;
+  return `<div class="h"><button class="btn sm sec" onclick="S.bobra=null;render()">← Budgets</button><button class="btn sm" onclick="formAdic('${o.id}')">+ Additional</button></div>
   <div class="card">
-    <div class="item" style="padding:0"><div><div class="t" style="font-size:17px">${esc(o.nombre)}</div><div class="s"><span class="tag ${o.estado==='activa'?'d':'p'}">${STATUS_LBL[o.estado]||o.estado}</span></div></div>
-      <div class="amt" style="font-size:20px;color:${r.total>0?colorPct(r.pct):'var(--mut)'}">${pctTxt(r)}</div></div>
-    ${barra(r.pct,null,16)}
-    <table style="margin-top:10px">
-      <tr><td>${esc(o.nombre_presupuesto||'Original budget')}</td><td class="n">${fmtA(r.base)}</td></tr>
-      <tr><td>Adicionales</td><td class="n">${fmtA(r.adic)}</td></tr>
-      <tr class="tot"><td>Total budget</td><td class="n">${fmtA(r.total)}</td></tr>
-      <tr><td>Spent</td><td class="n">${fmtA(r.gast)}</td></tr>
-      <tr><td>${r.total-r.gast>=0?'Available':'Over budget'}</td><td class="n">${fmtA(Math.abs(r.total-r.gast))}</td></tr>
-    </table>
+    <div class="item" style="padding:0;margin-bottom:10px"><div class="t" style="font-size:18px">${esc(o.nombre)}</div><span class="tag ${o.estado==='activa'?'d':'p'}">${STATUS_LBL[o.estado]||o.estado}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+      ${tile('CONTRACT',fmt(contrato),'','')}
+      ${tile('COST BUDGET',fmt(r.total),'','')}
+      ${tile('EXPECTED PROFIT',contrato>0?fmt(ganE):'—',contrato>0?mg+'% margin':'Set the client price','v')}
+      ${tile('PROFIT TO DATE',fmt(ganH),'collected − spent','')}
+    </div>
+    <div class="item" style="padding:12px 0 0;font-size:13px"><span class="s">Spent</span><b>${fmt(r.gast)} of ${fmt(r.total)}</b></div>
+    ${barra(r.pct,null,10)}
+    <div class="item" style="padding:10px 0 0;font-size:13px"><span class="s">Collected</span><b>${fmt(r.cob)} of ${fmt(contrato)}</b></div>
+    ${barra(cobPct,'linear-gradient(90deg,#d6e6f8,#a9c7ea)',10)}
   </div>
-  <div class="card"><div class="h"><h2>By category</h2></div>
+  <div class="s" style="margin:6px 4px 8px;font-weight:700">BUDGETS · ${1+adics.length}</div>
+  ${bloqueB('o','ORIGINAL',o.nombre_presupuesto||'Original budget',cli,r.base,`formPresupuesto('${o.id}')`,'',true,presO)}
+  ${adics.map((a,i)=>bloqueB(a.id,'ADDITIONAL '+(i+1),a.descripcion||'Additional',adPrecio(a),Number(a.monto)||0,`formAdic('${o.id}','${a.id}')`,fecha(a.fecha),false,a.costos)).join('')}
+  <div class="card"><div class="h"><h2>By category · all budgets</h2></div>
     ${names.map(n=>filaCat(n,gp[n]||0,pres[n]||0)).join('')}
     ${sinCat>0?filaCat('Sin categoría',sinCat,0):''}
     ${!names.length&&!sinCat?'<div class="empty">No budget or expenses yet.</div>':''}
   </div>
-  ${cli>0?`<div class="card"><div class="h"><h2>Profit</h2></div><table>
-    <tr><td>Contract (all budgets)</td><td class="n">${fmtA(contrato)}</td></tr>
-    <tr><td>Cost (all budgets)</td><td class="n">${fmtA(r.total)}</td></tr>
-    <tr class="tot"><td>Expected profit</td><td class="n">${fmtA(contrato-r.total)}</td></tr>
-    <tr><td>Collected so far</td><td class="n">${fmtA(r.cob)}</td></tr>
-    <tr><td>Spent so far</td><td class="n">${fmtA(r.gast)}</td></tr>
-    <tr class="tot"><td>Profit to date</td><td class="n">${fmtA(r.cob-r.gast)}</td></tr></table>
-    <div class="s" style="margin-top:6px">Profit to date = collected minus spent (cash basis).</div></div>`:''}
-  <div class="s" style="margin:4px 2px 6px;font-weight:700">BUDGETS · ${1+adicObra(o.id).length}</div>
-  ${bloqueB('ORIGINAL',o.nombre_presupuesto||'Original budget',cli,r.base,`formPresupuesto('${o.id}')`,'',true)}
-  ${adicObra(o.id).sort((x,y)=>String(x.fecha).localeCompare(String(y.fecha))).map((a,i)=>bloqueB('ADDITIONAL '+(i+1),a.descripcion||'Adicional',adPrecio(a),Number(a.monto)||0,`formAdic('${o.id}','${a.id}')`,fecha(a.fecha),false,a.costos)).join('')}
-  <button class="btn sec" style="margin:2px 0 12px" onclick="formAdic('${o.id}')">+ Additional</button>
   <div class="card"><div class="h"><h2>Cobros</h2><button class="btn sm" onclick="formCobro('${o.id}')">+ Add payment</button></div>
     <table>
       <tr><td>${cli>0?'Contract (client)':'Total budget'}</td><td class="n">${fmtA(contrato)}</td></tr>
@@ -2089,16 +2086,22 @@ function vBudgets(){
     </div>
   </div>`;
 }
-function bloqueB(tag,nom,precio,costo,click,sub,orig,costos){
-  const gan=precio-costo, det=costos&&typeof costos==='object'?Object.entries(costos).filter(([,v])=>Number(v)>0):[];
-  return `<div class="card" onclick="${click}" style="cursor:pointer">
-    <span style="display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:3px 8px;background:${orig?'#dce6f5':'#f6e7b4'};color:${orig?'#2c4a73':'#6b5310'}">${tag}</span>
-    <div class="t" style="font-size:16px;margin:4px 0 8px">${esc(nom)}${sub?` <span class="s" style="font-weight:400">· ${sub}</span>`:''}</div>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
-      <div><div class="s">Client price</div><b style="font-size:12px;white-space:nowrap">${precio?fmt(precio):'—'}</b></div>
-      <div><div class="s">Cost</div><b style="font-size:12px;white-space:nowrap">${fmt(costo)}</b></div>
-      <div><div class="s">Profit</div><b style="font-size:12px;white-space:nowrap;color:${gan>=0?'#2e7d5b':'#c96b6b'}">${precio?fmt(gan):'—'}</b></div></div>
-    ${det.length?`<div class="s" style="margin-top:6px">${det.map(([k,v])=>esc(k)+' '+fmt(v)).join(' · ')}</div>`:''}
+function bloqueB(key,tag,nom,precio,costo,editar,sub,orig,costos){
+  const gan=precio-costo, abierto=S.bAbierto===key, det=costos&&typeof costos==='object'?Object.entries(costos).filter(([,v])=>Number(v)>0).sort((x,y)=>x[0].localeCompare(y[0])):[];
+  return `<div class="card">
+    <div onclick="S.bAbierto=S.bAbierto==='${key}'?null:'${key}';S.quiet=1;render()" style="cursor:pointer">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div style="min-width:0"><span style="display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:3px 8px;background:${orig?'#dce6f5':'#f6e7b4'};color:${orig?'#2c4a73':'#6b5310'}">${tag}</span>
+          <div class="t" style="font-size:16px;margin:4px 0 8px">${esc(nom)}${sub?` <span class="s" style="font-weight:400">· ${sub}</span>`:''}</div></div>
+        <span style="color:#8a949b;font-size:18px;line-height:1;transform:rotate(${abierto?180:0}deg);transition:transform .2s">⌄</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+        <div><div class="s">Client price</div><b style="font-size:12px;white-space:nowrap">${precio?fmt(precio):'—'}</b></div>
+        <div><div class="s">Cost</div><b style="font-size:12px;white-space:nowrap">${fmt(costo)}</b></div>
+        <div><div class="s">Profit</div><b style="font-size:12px;white-space:nowrap;color:${gan>=0?'#2e7d5b':'#c96b6b'}">${precio?fmt(gan):'—'}</b></div></div>
+    </div>
+    ${abierto?`<div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:8px">
+      ${det.map(([k,v])=>`<div class="item" style="padding:3px 0;font-size:13px"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('')||'<div class="s">No cost by category yet.</div>'}
+      <button class="btn sm sec" style="margin-top:8px" onclick="${editar}">Edit</button></div>`:''}
   </div>`;
 }
 function pbTot(){ $('#pb_tot').textContent=fmt(S.pbNames.reduce((t,_,i)=>t+(parseFloat($('#pb_'+i).value)||0),0)); }
