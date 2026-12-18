@@ -229,8 +229,9 @@ nav button{position:relative}
 .tk .sem{flex:none;width:40px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .tk .sem i{width:24px;height:24px;border-radius:50%;border:2px dashed #cfd5d2;box-sizing:border-box;transition:background .15s,border-color .15s,transform .12s}
 .tk .sem:active i{transform:scale(.85)}
-.tk .sem.proceso i{background:#f7dc8c;border:2px solid #e8c45c}
-.tk .sem.parada i{background:#f4b6b6;border:2px solid #e48f8f}
+.tk .sem.proceso i{background:#ffe27a;border:2px solid #f0c419}
+.tk .sem.parada i{background:#e86f6f;border:2px solid #d14f4f;position:relative}
+.tk .sem.parada i::after{content:'';position:absolute;left:50%;top:50%;width:10px;height:3px;margin:-1.5px 0 0 -5px;border-radius:2px;background:#fff}
 .tk .tx{flex:1;min-width:0;cursor:pointer}.tk .tt{font-weight:600;font-size:15px}
 .tk .mt{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--mut);margin-top:3px}
 .tk .mt svg{width:12px;height:12px;vertical-align:-1px}
