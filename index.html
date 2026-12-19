@@ -226,6 +226,10 @@ nav button{position:relative}
 .ck:active{transform:scale(.88)}
 .tk.done .ck{background:var(--acc);border-color:var(--acc);color:#fff}
 .tk.done .tt{text-decoration:line-through;color:var(--mut)}
+.tk .imp{flex:none;width:30px;height:44px;margin-right:-10px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tk .imp svg{fill:none;stroke:#b9c0bd;stroke-width:1.4;transition:fill .15s,stroke .15s,transform .12s}
+.tk .imp:active svg{transform:scale(.85)}
+.tk .imp.on svg{fill:#d93636;stroke:#d93636}
 .tk .sem{flex:none;width:40px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .tk .sem i{width:24px;height:24px;border-radius:50%;border:2px dashed #cfd5d2;box-sizing:border-box;transition:background .15s,border-color .15s,transform .12s}
 .tk .sem:active i{transform:scale(.85)}
@@ -1221,11 +1225,21 @@ function filaT(t,btn){
   const meta=[t.hora_inicio?`<span><b>${fh(t.hora_inicio)}</b></span>`:'', t.obra_id?`<span><i class="dt" style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:'', t.encargado?`<span>${ic('users',12)} ${esc(t.encargado)}</span>`:'', late?`<span class="vencida">${dias} day${dias>1?'s':''} late</span>`:'', subsDe(t.id).length?`<span>${ic('check',12)} ${subsDe(t.id).filter(x=>x.hecho).length}/${subsDe(t.id).length}</span>`:''].filter(Boolean).join('');
   return `<div class="tk ${t.hecho?'done':''}" data-tid="${t.id}"><button class="ck" onclick="hecharT(this,'${t.id}',${!t.hecho})" aria-label="Done">${ic('check',16)}</button>
     <div class="tx" onclick="abrirDesdeDia('${t.id}')"><div class="tt">${esc(t.texto)}</div>${meta?`<div class="mt">${meta}</div>`:''}</div>
+    ${!t.hecho?`<button class="imp ${t.importante?'on':''}" onclick="importanteT(this,'${t.id}')" aria-label="${t.importante?'Important':'Mark as important'}" aria-pressed="${!!t.importante}">${IC_IMP}</button>`:''}
     ${!t.hecho?`<button class="sem ${t.estado||''}" onclick="semaforoT(this,'${t.id}')" aria-label="${SEM_TXT[t.estado||'']}"><i></i></button>`:''}
     ${btn&&!t.hecho?`<button class="mv" onclick="moverT('${t.id}','${btn[1]}')">${btn[0]}</button>`:''}</div>`;
 }
 /* Task light: tap to switch between none, yellow (in progress) and red (stopped) */
 const SEM_TXT={'':'Status: not started','proceso':'Status: in progress','parada':'Status: stopped'};
+const IC_IMP='<svg width="12" height="26" viewBox="0 0 12 26" aria-hidden="true"><path d="M6 1.5c1.7 0 2.9 1.4 2.7 3.1L7.6 15.2c-.1.9-.8 1.5-1.6 1.5s-1.5-.6-1.6-1.5L3.3 4.6C3.1 2.9 4.3 1.5 6 1.5z"/><circle cx="6" cy="21.5" r="2.6"/></svg>';
+async function importanteT(el,id){
+  const t=S.tareas.find(x=>x.id===id); if(!t) return;
+  const antes=!!t.importante, nuevo=!antes;
+  const pon=v=>{ t.importante=v; el.classList.toggle('on',v); el.setAttribute('aria-pressed',v); el.setAttribute('aria-label',v?'Important':'Mark as important'); };
+  pon(nuevo);
+  const {error}=await sb.from('tareas').update({importante:nuevo}).eq('id',id);
+  if(error){ pon(antes); toast(/importante/.test(error.message)?'Run the important-task SQL in Supabase first':'Error: '+error.message,5000); }
+}
 async function semaforoT(el,id){
   const t=S.tareas.find(x=>x.id===id); if(!t) return;
   const antes=t.estado||'', nuevo=({'':'proceso',proceso:'parada',parada:''})[antes];
@@ -1512,7 +1526,7 @@ function htmlCard(t){
   const cuando=[fechaLarga(t.fecha_limite), fh(t.hora_inicio)].filter(Boolean).join(' · ');
   const late=!t.hecho&&t.fecha_limite&&t.fecha_limite<hoy();
   return `<div class="tcard">
-    <div class="tc-chips"><span class="tc-est ${est[0]}"><i></i>${est[1]}</span>${t.obra_id?`<span class="tc-obra"><i style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:''}</div>
+    <div class="tc-chips"><span class="tc-est ${est[0]}"><i></i>${est[1]}</span>${t.importante?`<span class="tc-est parada"><i></i>Important</span>`:''}${t.obra_id?`<span class="tc-obra"><i style="background:${colorObra(t.obra_id)}"></i>${esc(nomObra(t.obra_id))}</span>`:''}</div>
     <h1 class="tc-tit ${t.hecho?'hecha':''}">${esc(t.texto)}</h1>
     <div class="tc-grid"><div><span>ASSIGNED TO</span><b>${t.encargado?esc(t.encargado):'—'}</b></div><div><span>DUE</span><b class="${late?'vencida':''}">${cuando||'—'}</b></div></div>
     ${t.notas?`<div class="tc-notas"><span>NOTES</span><p>${esc(t.notas)}</p></div>`:''}
