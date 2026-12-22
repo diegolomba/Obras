@@ -409,6 +409,7 @@ const ICONS = {
   image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   check:'<path d="M5 12l4 4 10-10"/>',
   mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  legal:'<path d="M12 3v17M8 20h8M5 7h14M12 3.5 5 7M12 3.5 19 7"/><path d="M5 7l-3 6.5a3 3 0 0 0 6 0zM19 7l-3 6.5a3 3 0 0 0 6 0z"/>',
   phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'
 };
 const ic = (n,size) => `<svg class="ic" viewBox="0 0 24 24" ${size?`style="width:${size}px;height:${size}px"`:''}>${ICONS[n]}</svg>`;
@@ -545,7 +546,7 @@ async function borrar(t,id){
 }
 
 /* ---------- Navigation ---------- */
-const TABS=[['inicio','home','Home'],['notas','note','TTD'],['gastos','receipt','Expenses'],['nomina','users','Payroll'],['budgets','budget','Budgets'],['galeria','image','Gallery']];
+const TABS=[['inicio','home','Home'],['notas','note','TTD'],['gastos','receipt','Expenses'],['nomina','users','Payroll'],['budgets','budget','Budgets'],['legal','legal','Legal'],['galeria','image','Gallery']];
 S.hist=[];
 function atras(){
   if(!$('#dlg').hidden){ $('#dlg').click(); return; }
@@ -556,7 +557,7 @@ function ir(t,keep){ if(t!==S.tab){ S.hist.push(S.tab); if(S.hist.length>20) S.h
 function render(){
   $('#nav').innerHTML = TABS.map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" onclick="ir('${k}')">${ic(i)}${l}${k==='notas'&&vencidas().length?`<i class="bdg">${vencidas().length}</i>`:''}</button>`).join('');
   $('#view').classList.toggle('noanim',!!S.quiet); S.quiet=0;
-  $('#view').innerHTML = ({inicio:vInicio,gastos:vGastos,nomina:vNomina,notas:vNotas,galeria:vGaleria,database:vDatabase,budgets:vBudgets})[S.tab]();
+  $('#view').innerHTML = ({inicio:vInicio,gastos:vGastos,nomina:vNomina,notas:vNotas,galeria:vGaleria,database:vDatabase,budgets:vBudgets,legal:vLegal})[S.tab]();
   if(S.tab==='galeria') cargarGaleria();
   animar(); actBack();
 }
@@ -1367,7 +1368,8 @@ function mensajePlan(enc,f){
     const subs=subsDe(t.id).filter(x=>!x.hecho); if(subs.length) m+=`\nPasos:`+subs.map(x=>`\n- ${x.texto}`).join('');
   });
   const esSup=!S.empleados.some(x=>x.nombre===enc)&&S.suplidores.some(x=>x.nombre===enc);
-  if(esSup) m+='\n\n*Recordatorio:*\n- Horario de trabajo: de 8:00 a. m. a 5:00 p. m.\n- Hora de llegada: 8:00 a. m.\n- El área de trabajo debe ser entregada limpia y organizada al finalizar, todos los días. Hay fundas y sacos disponibles para la basura. Se cobrará una multa de RD$ 1,500 por día si la misma no está en las condiciones indicadas.\n- Si necesitan ayuda de uno de nuestros empleados, favor solicitarla.';
+  const obsT=[...new Set(ts.map(t=>t.obra_id).filter(Boolean))], oH=obsT.length===1?S.obras.find(x=>x.id===obsT[0]):null;
+  if(esSup) m+=`\n\n*Recordatorio:*\n- Horario de trabajo: de ${horaEs(horaObra(oH,'e'))} a ${horaEs(horaObra(oH,'s'))}\n- Hora de llegada: ${horaEs(horaObra(oH,'e'))}\n`+'- El área de trabajo debe ser entregada limpia y organizada al finalizar, todos los días. Hay fundas y sacos disponibles para la basura. Se cobrará una multa de RD$ 1,500 por día si la misma no está en las condiciones indicadas.\n- Si necesitan ayuda de uno de nuestros empleados, favor solicitarla.';
   return m+'\n\nEnvíame fotos y videos y avísame cuando termines, por favor. Gracias.';
 }
 function formEnviarPlan(f){
@@ -2137,6 +2139,17 @@ function vObras(){
     <div class="row" style="margin-top:8px"><button class="btn sm sec" onclick="verGastos({obra:'${o.id}'})">Expenses</button><button class="btn sm sec" onclick="S.fn='${o.id}';ir('notas')">Notes</button></div>
   </div>`).join('') || '<div class="empty">Create your first project with the button above.</div>'}`;
 }
+const horaObra=(o,k)=>String((k==='e'?o?.hora_entrada:o?.hora_salida)||(k==='e'?'08:00':'17:00')).slice(0,5);
+const horaEs=h=>{ const [H,M]=String(h).split(':').map(Number); return `${H%12||12}:${String(M||0).padStart(2,'0')} ${H<12?'a. m.':'p. m.'}`; };
+async function guardarObra(id){
+  const nombre=$('#o_nom').value.trim(); if(!nombre) return toast('Enter the name');
+  const d={nombre,cliente:$('#o_cli').value.trim(),direccion:$('#o_dir').value.trim(),estado:$('#o_est').value};
+  const he=$('#o_he').value||'08:00', hs=$('#o_hs').value||'17:00', o=S.obras.find(x=>x.id===id);
+  if(!id||he!==horaObra(o,'e')||hs!==horaObra(o,'s')){ d.hora_entrada=he; d.hora_salida=hs; }
+  const r=id?await sb.from('obras').update(d).eq('id',id):await sb.from('obras').insert({...d,empresa:S.emp});
+  if(r.error) return toast(/hora_/.test(r.error.message)?'Run the work-hours SQL in Supabase first':'Error: '+r.error.message);
+  cerrar(); await cargar(); toast('Saved');
+}
 function formObra(id){
   const o=S.obras.find(x=>x.id===id)||{estado:'activa'};
   abrir(`<h2>${id?'Edit':'New'} project</h2>
@@ -2144,10 +2157,12 @@ function formObra(id){
   <label>Client</label><input id="o_cli" value="${esc(o.cliente)}">
   <label>Address</label><input id="o_dir" value="${esc(o.direccion)}">
   <label>Status</label><select id="o_est">${Object.entries(STATUS_LBL).map(([k,l])=>`<option value="${k}" ${o.estado===k?'selected':''}>${l}</option>`).join('')}</select>
+  <div class="row"><div><label>Work starts</label><input type="time" id="o_he" value="${horaObra(o,'e')}"></div><div><label>Work ends</label><input type="time" id="o_hs" value="${horaObra(o,'s')}"></div></div>
+  <div class="s" style="margin-top:4px">Used in subcontractor contracts and in the itinerary reminder.</div>
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrar('obras','${id}')">Delete</button>`:''}
     <button class="btn sec" onclick="cerrar()">Cancel</button>
-    <button class="btn" onclick="if(!$('#o_nom').value.trim())return toast('Enter the name');guardar('obras','${id||''}',{nombre:$('#o_nom').value.trim(),cliente:$('#o_cli').value.trim(),direccion:$('#o_dir').value.trim(),estado:$('#o_est').value})">Save</button>
+    <button class="btn" onclick="guardarObra('${id||''}')">Save</button>
   </div>`);
 }
 
@@ -2311,12 +2326,36 @@ function vBudgets(){
   </div>
   ${seccionSubs(o)}`;
 }
+/* ---------- Legal: contracts ---------- */
+function vLegal(){
+  S.lgF=S.lgF||'todos';
+  const all=(S.subcontratos||[]).slice().sort((a,b)=>String(b.inicio||'').localeCompare(String(a.inicio||'')));
+  const ls=all.filter(s=>S.lgF==='todos'||(S.lgF==='activos'?s.estado!=='recibido':s.estado==='recibido'));
+  const chip=(k,t)=>`<button onclick="S.lgF='${k}';render()" style="height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;${S.lgF===k?'border:0;background:#23272b;color:#fff':'border:1px solid var(--bd);background:#fff;color:#3a4146'}">${t}</button>`;
+  return `<div class="h"><div style="display:flex;align-items:center;gap:10px"><span style="width:38px;height:38px;border-radius:12px;background:#e0ebf8;color:#2c4a73;display:flex;align-items:center;justify-content:center">${ic('legal',22)}</span><h2 style="margin:0">Legal</h2></div><button class="btn sm" onclick="formSub('')">+ New contract</button></div>
+  <div class="s" style="margin:-2px 2px 10px">Subcontractor contracts. They use the data you already entered, so nothing is typed twice.</div>
+  <div style="display:flex;gap:8px;margin-bottom:12px">${chip('todos','All')}${chip('activos','Active')}${chip('cerrados','Closed')}</div>
+  ${ls.map(s=>{ const sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id), e=SUB_EST[s.estado]||SUB_EST.proceso, c=calcSub(s);
+    return `<div class="card" style="padding:14px">
+      <div style="display:flex;align-items:flex-start;gap:10px" onclick="verSub('${s.id}')">
+        <div style="flex:1;min-width:0"><div class="t" style="font-size:15px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre].filter(Boolean).join(' · '))}</div></div>${chipSub(e[0],e[1],e[2])}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px" onclick="verSub('${s.id}')">
+        <div><div class="s" style="font-size:10px;font-weight:700">PRICE</div><b style="font-size:12px;white-space:nowrap">${fmt(c.P)}</b></div>
+        <div><div class="s" style="font-size:10px;font-weight:700">START</div><b style="font-size:12px">${s.inicio?fecha(s.inicio):'—'}</b></div>
+        <div><div class="s" style="font-size:10px;font-weight:700">DUE</div><b style="font-size:12px;${c.tarde?'color:#b33a3a':''}">${s.entrega?fecha(s.entrega):'—'}</b></div></div>
+      ${!s.descripcion?`<div class="s" style="margin-top:8px;color:#9a4410">Add "Work to do" before printing.</div>`:''}
+      <div class="row" style="margin-top:10px"><button class="btn sec" onclick="formSub('${s.obra_id}','${s.id}')">Edit</button><button class="btn" onclick="contratoSub('${s.id}')">Contract PDF</button></div>
+    </div>`; }).join('')||`<div class="empty">${all.length?'Nothing here.':'No contracts yet. Tap “+ New contract”.'}</div>`}`;
+}
 /* ---------- Subcontractors (ajusteros) per project ---------- */
 const SUB_EST={proceso:['In progress','#fff3c4','#7a5b00'],terminado:['Finished','#e4f2ea','#2e6e53'],recibido:['Received by client','#e0ebf8','#2c4a73']};
 const SUB_COL=['#a9c7ea','#a8d5ba','#f6c9a0','#d7c8ec','#f3b7c4','#bfe3e0'];
-const SUB_TIPO={adelanto:'Advance','80':'80% on completion','20':'20% retention',otro:'Other payment'};
-const SUB_TIPO_ES={adelanto:'Adelanto','80':'Pago 80 %','20':'Pago 20 %',otro:'Pago'};
-const MULTA_TIPOS=[['limpieza','Area not clean',1500,true],['atraso','Delay',2000,true],['horario','Schedule breach',0,false],['otra','Other',0,false]];
+const pctF=s=>{ const v=Number(s?.pct_final); return isFinite(v)&&v>0&&v<=100?v:80; };
+const pctR=s=>{ const v=Number(s?.pct_retencion); return isFinite(v)&&v>=0&&v<=100&&s?.pct_retencion!=null?v:Math.max(0,100-pctF(s)); };
+const subTipo=s=>({adelanto:'Advance','80':pctF(s)+'% on completion','20':pctR(s)+'% retention',otro:'Other payment'});
+const SUB_TIPO=subTipo(null);
+const subTipoEs=s=>({adelanto:'Adelanto','80':`Pago ${pctF(s)} %`,'20':`Pago ${pctR(s)} %`,otro:'Pago'});
+const MULTA_TIPOS=[['limpieza','Area not clean',1500,true],['atraso','Delay',3000,true],['horario','Late arrival',1000,true],['otra','Other',0,false]];
 const subsObra=oid=>(S.subcontratos||[]).filter(s=>s.obra_id===oid);
 const supDe=s=>S.suplidores.find(x=>x.id===s?.suplidor_id)||{nombre:'(deleted supplier)'};
 const iniDe=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -2331,10 +2370,10 @@ function calcSub(s){
   const pagos=S.gastos.filter(g=>g.subcontrato_id===s.id).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   const pt=t=>r2(sum(pagos.filter(g=>(g.sub_tipo||'otro')===t),g=>g.monto_total));
   const pagado=r2(sum(pagos,g=>g.monto_total)), resta=Math.max(0,r2(P-F-pagado));
-  const ochenta=Math.max(0,r2(P*0.8-A-F)), veinte=r2(P*0.2);
+  const pF=pctF(s)/100, pR=pctR(s)/100, ochenta=Math.max(0,r2(P*pF-A-F)), veinte=r2(P*pR);
   let ahora=0, retenido=0;
   if(s.estado==='recibido') ahora=resta;
-  else if(s.estado==='terminado'){ ahora=Math.max(0,r2(P*0.8-F-pagado)); retenido=Math.max(0,r2(resta-ahora)); }
+  else if(s.estado==='terminado'){ ahora=Math.max(0,r2(P*pF-F-pagado)); retenido=Math.max(0,r2(resta-ahora)); }
   else ahora=Math.max(0,r2(A-pagado));
   const tarde=s.estado==='proceso'&&s.entrega&&s.entrega<hoy()?Math.round((new Date(hoy()+'T12:00')-new Date(s.entrega+'T12:00'))/864e5):0;
   return {P,A,F,multas,pagos,pagado,resta,ochenta,veinte,ahora,retenido,tarde,pAd:pt('adelanto'),p80:pt('80'),p20:pt('20')};
@@ -2346,7 +2385,7 @@ function seccionSubs(o){
   return `<div class="card"><div class="h"><h2>Subcontractors</h2><button class="btn sm" onclick="formSub('${o.id}')">+ Add</button></div>
     ${ss.length?`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">
       <div style="background:#fce3d2;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#8a4a1f">YOU OWE NOW</div><div style="font-size:15px;font-weight:700;color:#5e3012">${fmt(debe)}</div></div>
-      <div style="background:#e0ebf8;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#2c4a73">RETAINED 20%</div><div style="font-size:15px;font-weight:700;color:#1f3a5f">${fmt(ret)}</div></div></div>`:''}
+      <div style="background:#e0ebf8;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#2c4a73">RETAINED</div><div style="font-size:15px;font-weight:700;color:#1f3a5f">${fmt(ret)}</div></div></div>`:''}
     ${ss.map((s,i)=>{ const c=cs[i], sp=supDe(s), e=SUB_EST[s.estado]||SUB_EST.proceso;
       return `<div onclick="verSub('${s.id}')" style="cursor:pointer;border-top:1px solid var(--bd);padding:12px 0">
         <div style="display:flex;align-items:center;gap:10px">
@@ -2370,7 +2409,7 @@ function verSub(id){
       <div style="flex:1;padding-bottom:12px;min-width:0"><div class="item" style="padding:0"><b style="font-size:14px">${tit}</b><b style="font-size:14px;white-space:nowrap">${fmt(monto)}</b></div>${det||''}<div class="s" style="margin-top:2px">${sub}</div></div></div>`; };
   const okAd=c.A>0&&c.pAd>=c.A, ok80=c.p80>0&&c.p80>=c.ochenta, ok20=c.p20>0&&c.p20>=c.veinte;
   const estados=Object.entries(SUB_EST).map(([k,v])=>`<button onclick="estadoSub('${id}','${k}')" style="flex:1;min-height:38px;border-radius:12px;font-size:12px;font-weight:700;cursor:pointer;${s.estado===k?`border:2px solid ${v[2]};background:${v[1]};color:${v[2]}`:'border:1px solid var(--bd);background:#fff;color:#5b6770'}">${v[0]}</button>`).join('');
-  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><button class="tc-edit" onclick="formSub('${s.obra_id}','${id}')">${IC_EDIT} Edit</button></div>
+  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><span style="display:flex;gap:8px"><button class="tc-edit" style="color:#3a4146" onclick="contratoSub('${id}')">Contract</button><button class="tc-edit" onclick="formSub('${s.obra_id}','${id}')">${IC_EDIT} Edit</button></span></div>
   <div class="tcard">
     <div style="display:flex;align-items:center;gap:12px"><span style="width:48px;height:48px;flex:none;border-radius:50%;background:#a9c7ea;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(iniDe(sp.nombre))}</span>
       <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre,sp.telefono].filter(Boolean).join(' · '))}</div></div></div>
@@ -2384,16 +2423,73 @@ function verSub(id){
   </div>
   <div class="tcard"><div class="tc-hd"><b>Payment plan</b></div>
     ${paso(okAd?'ok':'pend','Advance',c.A,c.pAd?`Paid ${fmt(c.pAd)}`:'After the first day of work')}
-    ${paso(ok80?'ok':'pend','80% on completion',c.ochenta,c.p80?`Paid ${fmt(c.p80)}`:'When the work is finished',`<div style="background:#f6f7f6;border-radius:10px;padding:7px 10px;margin-top:6px;font-size:12px;color:#3a4146"><div class="item" style="padding:1px 0"><span>80% of contract</span><span>${fmtN(r2(c.P*0.8))}</span></div><div class="item" style="padding:1px 0"><span>− Advance</span><span>${fmtN(c.A)}</span></div><div class="item" style="padding:1px 0;color:#b33a3a;font-weight:600"><span>− Fines</span><span>${fmtN(c.F)}</span></div></div>`)}
-    ${paso(ok20?'ok':'ret','20% retained',c.veinte,c.p20?`Paid ${fmt(c.p20)}`:'Held until the client receives the work')}
+    ${paso(ok80?'ok':'pend',pctF(s)+'% on completion',c.ochenta,c.p80?`Paid ${fmt(c.p80)}`:'When the work is finished',`<div style="background:#f6f7f6;border-radius:10px;padding:7px 10px;margin-top:6px;font-size:12px;color:#3a4146"><div class="item" style="padding:1px 0"><span>${pctF(s)}% of contract</span><span>${fmtN(r2(c.P*pctF(s)/100))}</span></div><div class="item" style="padding:1px 0"><span>− Advance</span><span>${fmtN(c.A)}</span></div><div class="item" style="padding:1px 0;color:#b33a3a;font-weight:600"><span>− Fines</span><span>${fmtN(c.F)}</span></div></div>`)}
+    ${paso(ok20?'ok':'ret',pctR(s)+'% retained',c.veinte,c.p20?`Paid ${fmt(c.p20)}`:'Held until the client receives the work')}
   </div>
   <div class="tcard"><div class="tc-hd"><b>Fines${c.F?` <em style="color:#b33a3a">· ${fmt(c.F)}</em>`:''}</b><button class="tc-add" style="background:#fbe1e1;color:#9b2c2c;border:0" onclick="formMulta('${id}')">+ Fine</button></div>
     ${c.multas.map((m,i)=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="borrarMulta('${id}',${i})"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(m.desc||'Fine')}</div><div class="s">${fecha(m.fecha)}${m.nota?' · '+esc(m.nota):''}</div></div><b style="color:#b33a3a;white-space:nowrap">−${fmtN(m.monto)}</b></div>`).join('')||'<div class="s">No fines.</div>'}
   </div>
   <div class="tcard"><div class="tc-hd"><b>Payments</b></div>
-    ${c.pagos.map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="formGasto('${g.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${SUB_TIPO[g.sub_tipo]||'Payment'}${g.metodo_pago?' · '+esc(g.metodo_pago):''}</div><div class="s">${fecha(g.fecha)}${g.partida?' · '+esc(g.partida):''}${g.ncf?' · NCF '+esc(g.ncf):''}</div></div><b style="color:#2e6e53;white-space:nowrap">${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}
+    ${c.pagos.map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="formGasto('${g.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${subTipo(s)[g.sub_tipo]||'Payment'}${g.metodo_pago?' · '+esc(g.metodo_pago):''}</div><div class="s">${fecha(g.fecha)}${g.partida?' · '+esc(g.partida):''}${g.ncf?' · NCF '+esc(g.ncf):''}</div></div><b style="color:#2e6e53;white-space:nowrap">${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}
   </div>
   <button class="btn full lg" style="background:var(--accd);color:#fff" onclick="formPagoSub('${id}')">Register payment</button>`);
+}
+/* Mini contract (PDF) from the subcontractor's data */
+function enLetras(n){
+  const U=['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+  const D=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+  const C=['','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'];
+  const c999=x=>{ if(x===0) return ''; if(x===100) return 'cien'; const c=Math.floor(x/100), r=x%100; let t=C[c];
+    const dd=r<30?U[r]:D[Math.floor(r/10)]+(r%10?' y '+U[r%10]:''); return (t+(t&&dd?' ':'')+dd).trim(); };
+  const ap=s=>s.replace(/veintiuno$/,'veintiún').replace(/(^|\s)uno$/,'$1un');
+  let e=Math.floor(Math.abs(n)), cts=Math.round((Math.abs(n)-e)*100); if(cts===100){ e++; cts=0; }
+  if(e===0) return 'cero';
+  const mill=Math.floor(e/1e6), mil=Math.floor((e%1e6)/1000), r=e%1000, p=[];
+  if(mill) p.push(mill===1?'un millón':ap(c999(mill))+' millones');
+  if(mil) p.push(mil===1?'mil':ap(c999(mil))+' mil');
+  if(r) p.push(c999(r));
+  return p.join(' ');
+}
+const montoLetras=n=>{ const e=Math.floor(Math.abs(n)), c=Math.round((Math.abs(n)-e)*100); let w=enLetras(e); w=w.replace(/(^|\s)uno$/,'$1un').replace(/veintiuno$/,'veintiún'); return `${w} pesos dominicanos con ${String(c).padStart(2,'0')}/100`.toUpperCase(); };
+
+async function contratoSub(id){
+  if(!window.jspdf) return toast('Could not load the PDF tool. Check your connection.');
+  const s=S.subcontratos.find(x=>x.id===id); if(!s) return;
+  const sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id)||{}, LG=EMP_LEGAL[S.emp]||EMP_LEGAL.diagus;
+  const P=Number(s.precio)||0, A=Number(s.adelanto)||0, m=v=>`RD$ ${fmtN(v)} (${montoLetras(v)})`, mat=s.materiales_contratante!==false;
+  const f=v=>v?new Date(v+'T12:00').toLocaleDateString('es-DO',{day:'numeric',month:'long',year:'numeric'}):'____________';
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'letter'});
+  const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), X=18, AN=W-36;
+  let y=20;
+  const linea=(txt,{b=false,size=9,gap=1.4}={})=>{ doc.setFont('helvetica',b?'bold':'normal'); doc.setFontSize(size);
+    const ls=doc.splitTextToSize(txt,AN); if(y+ls.length*size*0.42>H-16){ doc.addPage(); y=18; } doc.text(ls,X,y); y+=ls.length*size*0.42+gap; };
+  const art=(tit,txt)=>{ y+=1.2; linea(tit,{b:true,size:10,gap:0.8}); (Array.isArray(txt)?txt:[txt]).forEach(t=>linea(t)); };
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text('CONTRATO DE SUBCONTRATISTA',W/2,y,{align:'center'}); y+=6;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(`${o.nombre||''}${o.direccion?' · '+o.direccion:''}`,W/2,y,{align:'center'}); y+=8;
+  linea(`EL CONTRATANTE: ${LG.n}, RNC ${LG.rnc}.`,{b:true});
+  linea(`EL SUBCONTRATISTA: ${sp.nombre}, cédula ${sp.documento?sp.documento:'____________________'}${sp.telefono?', teléfono '+sp.telefono:''}, quien trabaja de forma independiente${s.oficio?' en '+s.oficio.toLowerCase():''}.`,{b:true,gap:3});
+  art('1. Trabajo',`EL SUBCONTRATISTA realizará: ${s.descripcion||'________________________________________________'}, en la obra ${o.nombre||'________'}${o.direccion?', ubicada en '+o.direccion:''}. Cualquier trabajo adicional se hace solo con aprobación por escrito (puede ser por WhatsApp), con su precio acordado antes.`);
+  art('2. Plazo',`Inicio: ${f(s.inicio)}. Entrega: ${f(s.entrega)}. Por cada día de atraso injustificado se descontarán ${m(3000)} del pago pendiente.`);
+  art('3. Precio, materiales y herramientas',[`El precio es de ${m(P)}, que incluye mano de obra, transporte y comida del personal (la traen o la piden ellos mismos)${mat?'':', además de los materiales'}.`,
+    mat?'Los materiales necesarios para la ejecución del trabajo corren por cuenta de EL CONTRATANTE.':'Los materiales necesarios para la ejecución del trabajo corren por cuenta de EL SUBCONTRATISTA.',
+    'Las herramientas y equipos necesarios para el trabajo corren siempre por cuenta de EL SUBCONTRATISTA.']);
+  art('4. Forma de pago',[`a) Adelanto: ${A?m(A):'RD$ ________'}, al terminar el primer día de trabajo.`,
+    `b) Al terminar los trabajos: hasta completar el ${pctF(s)} % del precio, es decir, ${m(r2(P*pctF(s)/100))}, menos el adelanto y las multas.`,
+    `c) Pago final: el ${pctR(s)} % retenido, es decir, ${m(r2(P*pctR(s)/100))}, cuando el cliente reciba la obra conforme. Este monto sirve como garantía de terminación.`]);
+  art('5. Horario y conducta',[`Horario de trabajo: de ${horaEs(horaObra(o,'e'))} a ${horaEs(horaObra(o,'s'))}, con hora de llegada a las ${horaEs(horaObra(o,'e'))} Por cada día que llegue tarde se descontarán ${m(1000)}.`,
+    'Él y su personal deben presentarse con buena higiene y ropa adecuada (no chancletas, no pantalones cortos), traer sus herramientas desde el primer día'+(mat?' y pedir por escrito los materiales a cargo de EL CONTRATANTE con al menos 48 horas de antelación.':'.')]);
+  art('6. Limpieza',`El área de trabajo debe ser entregada limpia y organizada al finalizar, todos los días. Hay fundas y sacos disponibles para la basura. Se cobrará una multa de ${m(1500)} por día si la misma no está en las condiciones indicadas.`);
+  art('7. Multas','Las multas de este contrato se descuentan del pago siguiente.');
+  art('8. Garantía, seguridad e independencia','EL SUBCONTRATISTA garantiza sus trabajos por 6 meses desde la recepción y corrige sin costo los defectos que se le señalen. Es responsable de la seguridad de su personal. No existe relación laboral entre EL CONTRATANTE y EL SUBCONTRATISTA o su personal.');
+  if(s.notas) art('9. Otras condiciones',s.notas);
+  y+=4; linea(`Firmado en Santo Domingo, República Dominicana, el ____ de ______________ de ________.`,{gap:16});
+  if(y>H-30){ doc.addPage(); y=30; }
+  const col=[X,W/2+6], wl=W/2-X-12;
+  doc.setLineWidth(0.3); col.forEach(cx=>doc.line(cx,y,cx+wl,y));
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('EL CONTRATANTE',col[0],y+5); doc.text('EL SUBCONTRATISTA',col[1],y+5);
+  doc.setFont('helvetica','normal'); doc.text(LG.n,col[0],y+10); doc.text(sp.nombre,col[1],y+10);
+  if(sp.documento) doc.text('Cédula '+sp.documento,col[1],y+15);
+  await descargar(doc.output('blob'),`Contrato ${sp.nombre} - ${o.nombre||'obra'}.pdf`.replace(/[\\/:*?"<>|]/g,''));
 }
 async function estadoSub(id,est){
   const s=S.subcontratos.find(x=>x.id===id); if(!s||s.estado===est) return;
@@ -2404,16 +2500,22 @@ function formSub(oid,id){
   const s=(S.subcontratos||[]).find(x=>x.id===id)||{estado:'proceso',inicio:hoy()};
   const sups=S.suplidores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
   const cats=S.partidas.map(p=>p.nombre);
-  abrir(`<h2>${id?'Edit':'New'} subcontractor</h2>
-  <label>Subcontractor</label><select id="sb_sup" onchange="subSupCambio()"><option value="">Choose…</option>${sups.map(p=>`<option value="${p.id}" ${s.suplidor_id===p.id?'selected':''}>${esc(p.nombre)}${p.profesion?' · '+esc(p.profesion):''}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
+  const obs=ordenObras?ordenObras(true):S.obras;
+  abrir(`<h2>${id?'Edit':'New'} ${oid?'subcontractor':'contract'}</h2>
+  ${oid?'':`<label>Project</label><select id="sb_ob"><option value=""></option>${obs.map(o=>`<option value="${o.id}" ${s.obra_id===o.id?'selected':''}>${esc(o.nombre)}</option>`).join('')}</select>`}
+  <label>Name</label><select id="sb_sup" onchange="subSupCambio()"><option value=""></option>${sups.map(p=>`<option value="${p.id}" ${s.suplidor_id===p.id?'selected':''}>${esc(p.nombre)}${p.profesion?' · '+esc(p.profesion):''}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
   <div id="sb_nuevo" hidden><div class="row"><div><label>Name</label><input id="sb_nn"></div><div><label>Cédula</label><input id="sb_nc" inputmode="numeric"></div></div><label>Phone</label><input id="sb_nt" inputmode="tel"></div>
   <div class="row"><div><label>Trade</label><input id="sb_of" placeholder="Pintura, plomería…" value="${esc(s.oficio||'')}" oninput="subCatSug()"></div>
-    <div><label>Expense category</label><select id="sb_cat"><option value=""></option>${cats.map(n=>`<option ${s.categoria===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
+    <div><label>Category</label><select id="sb_cat"><option value=""></option>${cats.map(n=>`<option ${s.categoria===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
   <div class="row"><div><label>Contract price</label><input id="sb_pr" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(s.precio)||'')}"></div>
     <div><label>Advance</label><input id="sb_ad" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(s.adelanto)||'')}"></div></div>
+  <div class="row"><div><label>% on completion</label><input id="sb_pf" type="number" inputmode="decimal" min="0" max="100" value="${pctF(s)}" oninput="$('#sb_pr2').value=Math.max(0,100-(parseFloat(this.value)||0))"></div>
+    <div><label>% retained</label><input id="sb_pr2" type="number" inputmode="decimal" min="0" max="100" value="${pctR(s)}"></div></div>
+  <div class="s" style="margin-top:6px">Advance after the first day. On completion, up to that % (minus advance and fines). The retained % is paid when the client receives.</div>
   <div class="row"><div><label>Start</label><input type="date" id="sb_in" value="${s.inicio||''}"></div><div><label>Due date</label><input type="date" id="sb_en" value="${s.entrega||''}"></div></div>
-  <label>Notes</label><input id="sb_no" value="${esc(s.notas||'')}">
-  <div class="s" style="margin-top:8px">Payments: advance after the first day, up to 80% on completion (minus advance and fines), 20% when the client receives.</div>
+  <label>Work to do</label><textarea id="sb_de" rows="2" placeholder="E.g. paint all interior walls, two coats">${esc(s.descripcion||'')}</textarea>
+  <label class="chk"><input type="checkbox" id="sb_mat" ${s.materiales_contratante===false?'':'checked'}> We supply the materials (unchecked: the subcontractor supplies them)</label>
+  <label>Notes (extra conditions for the contract)</label><input id="sb_no" value="${esc(s.notas||'')}">
   <div class="row" style="margin-top:16px">${id?`<button class="btn bad" onclick="borrarSub('${id}')">Delete</button>`:''}<button class="btn sec" onclick="${id?`verSub('${id}')`:'cerrar()'}">Cancel</button><button class="btn" onclick="guardarSub('${oid}','${id||''}')">Save</button></div>`);
 }
 function subSupCambio(){
@@ -2422,6 +2524,7 @@ function subSupCambio(){
 }
 function subCatSug(){ const c=catSugerida($('#sb_of').value); if(c&&!$('#sb_cat').dataset.toc) $('#sb_cat').value=c; }
 async function guardarSub(oid,id){
+  if(!oid){ oid=$('#sb_ob')?.value||''; if(!oid) return toast('Choose the project'); }
   let sup=$('#sb_sup').value;
   const precio=r2(pf($('#sb_pr').value)); if(!precio) return toast('Enter the contract price');
   if(!sup) return toast('Choose the subcontractor');
@@ -2431,9 +2534,9 @@ async function guardarSub(oid,id){
     const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',documento:alnum($('#sb_nc').value),telefono:$('#sb_nt').value.trim(),profesion:oficio,empresa:S.emp,fotos:[]}).select().single();
     if(error) return toast('Error: '+error.message); sup=data.id; S.suplidores.push(data);
   }
-  const d={obra_id:oid,suplidor_id:sup,oficio,categoria:$('#sb_cat').value||null,precio,adelanto:r2(pf($('#sb_ad').value)),inicio:$('#sb_in').value||null,entrega:$('#sb_en').value||null,notas:$('#sb_no').value.trim()};
+  const d={obra_id:oid,suplidor_id:sup,oficio,categoria:$('#sb_cat').value||null,precio,adelanto:r2(pf($('#sb_ad').value)),inicio:$('#sb_in').value||null,entrega:$('#sb_en').value||null,notas:$('#sb_no').value.trim(),descripcion:$('#sb_de').value.trim(),materiales_contratante:$('#sb_mat').checked,pct_final:Math.min(100,Math.max(0,parseFloat($('#sb_pf').value)||80)),pct_retencion:Math.min(100,Math.max(0,parseFloat($('#sb_pr2').value)||0))};
   const r=id?await sb.from('subcontratos').update(d).eq('id',id).select().single():await sb.from('subcontratos').insert({...d,estado:'proceso',multas:[]}).select().single();
-  if(r.error) return toast(/subcontratos/.test(r.error.message)?'Run the subcontractors SQL in Supabase first':'Error: '+r.error.message);
+  if(r.error) return toast(/descripcion|materiales_contratante|pct_final|pct_retencion/.test(r.error.message)?'Run the new contract SQL line in Supabase first':/subcontratos/.test(r.error.message)?'Run the subcontractors SQL in Supabase first':'Error: '+r.error.message);
   await cargar(); toast('Saved'); verSub(r.data.id);
 }
 async function borrarSub(id){
@@ -2459,8 +2562,8 @@ function pintarMulta(){
     <span style="width:18px;height:18px;flex:none;border-radius:50%;box-sizing:border-box;border:${i===M.t?'6px solid var(--accd)':'2px solid #c5ccc9'}"></span>
     <span style="flex:1"><b style="font-size:14px">${n}</b><div class="s">${dia?fmt(v)+' per day':'Type the amount'}</div></span></button>`).join('')
   +(tp[3]?`<div class="item" style="background:#fff;border-radius:14px;padding:6px 12px;margin-bottom:4px"><span>Days</span><span style="display:flex;align-items:center;gap:12px"><button class="btn sm sec" style="width:40px" onclick="S.mt.dias=Math.max(1,S.mt.dias-1);pintarMulta()" aria-label="One day less">−</button><b style="min-width:18px;text-align:center">${M.dias}</b><button class="btn sm sec" style="width:40px" onclick="S.mt.dias++;pintarMulta()" aria-label="One day more">+</button></span></div>`
-   :`<label>${tp[0]==='otra'?'Description and amount':'Amount'}</label>${tp[0]==='otra'?'<input id="mt_d" placeholder="What is it for?">':''}<input id="mt_m" class="mny" type="text" inputmode="decimal" oninput="$('#mt_go').textContent=(v=>v?'Save fine · −'+fmt(v):'Save fine')(pf(this.value))">`);
-  const t=multaMonto(); if($('#mt_go')) $('#mt_go').textContent=t?`Save fine · −${fmt(t)}`:'Save fine';
+   :`<label>${tp[0]==='otra'?'Description and amount':'Amount'}</label>${tp[0]==='otra'?'<input id="mt_d" placeholder="What is it for?">':''}<input id="mt_m" class="mny" type="text" inputmode="decimal" oninput="$('#mt_go').textContent=(v=>v?'Save fine · −RD$ '+v.toLocaleString('en-US'):'Save fine')(pf(this.value))">`);
+  const t=multaMonto(); if($('#mt_go')) $('#mt_go').textContent=t?`Save fine · −RD$ ${Number(t).toLocaleString('en-US')}`:'Save fine';
 }
 async function guardarMulta(id){
   const s=S.subcontratos.find(x=>x.id===id), [k,n,,dia]=MULTA_TIPOS[S.mt.t], monto=multaMonto();
@@ -2484,7 +2587,7 @@ function formPagoSub(id){
   const cats=S.partidas.map(p=>p.nombre), cat=s.categoria||catSugerida(s.oficio);
   S.fotosTmp=[]; S.fotosDir='gastos/';
   abrir(`<h2>Register payment</h2><div class="s" style="margin-bottom:8px">${esc(supDe(s).nombre)} · ${esc(s.oficio||'')} · it also goes to Expenses</div>
-  <label>Payment</label><select id="ps_t" onchange="$('#ps_m').value=fv(S.ps.sug[this.value]||'')">${Object.entries(SUB_TIPO).map(([k,n])=>`<option value="${k}" ${k===def?'selected':''}>${n}${sug[k]?' · '+fmt(sug[k]):''}</option>`).join('')}</select>
+  <label>Payment</label><select id="ps_t" onchange="$('#ps_m').value=fv(S.ps.sug[this.value]||'')">${Object.entries(subTipo(s)).map(([k,n])=>`<option value="${k}" ${k===def?'selected':''}>${n}${sug[k]?' · '+fmt(sug[k]):''}</option>`).join('')}</select>
   <div class="row"><div><label>Amount</label><input id="ps_m" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(sug[def]||'')}"></div><div><label>Date</label><input type="date" id="ps_f" value="${hoy()}"></div></div>
   <div class="row"><div><label>Category</label><select id="ps_c"><option value=""></option>${cats.map(n=>`<option ${cat===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
     <div><label>Payment Method</label><select id="ps_me"><option value=""></option>${METHODS.map(m=>`<option ${m==='Transfer'?'selected':''}>${m}</option>`).join('')}</select></div></div>
@@ -2499,7 +2602,7 @@ async function guardarPagoSub(id){
   const t=$('#ps_t').value, cat=$('#ps_c').value;
   if(!cat) return toast('Choose the category');
   const {error}=await sb.from('gastos').insert({fecha:$('#ps_f').value||hoy(),tipo:'obra',obra_id:s.obra_id,
-    descripcion:[SUB_TIPO_ES[t],s.oficio,o?.nombre].filter(Boolean).join(', ').slice(0,60),
+    descripcion:[subTipoEs(s)[t],s.oficio,o?.nombre].filter(Boolean).join(', ').slice(0,60),
     suplidor:sp.nombre,suplidor_id:sp.id||null,rnc:alnum(sp.documento),ncf:alnum($('#ps_n').value),partida:cat,metodo_pago:$('#ps_me').value,
     monto_sin_itbis:monto,itbis:0,propina:0,monto_total:monto,fotos:S.fotosTmp,empresa:S.emp,division:S.emp==='diagus'?'Constructora':null,
     subcontrato_id:id,sub_tipo:t});
