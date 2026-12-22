@@ -125,6 +125,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .dlg .box{background:#fff;border-radius:14px;padding:20px 18px 16px;width:100%;max-width:320px;text-align:center}
 .dlg .box p{margin:0 0 16px;font-size:16px;font-weight:600}
 .gal{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.gal-id{gap:8px}.gal .gi{display:flex;flex-direction:column;gap:3px;min-width:0}.gal .gi span{font-size:11px;color:#5b6770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize}
 .gal img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#dde0e3;border-radius:4px;cursor:pointer}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:40;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .lb img{max-width:100%;max-height:100%;object-fit:contain}
@@ -348,6 +349,30 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #cprev .cp-body{flex:1;min-height:0;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}
 #cprev .cp-pages{transform-origin:0 0;font-family:Helvetica,Arial,sans-serif}
 #cprev .cp-pg{position:relative;width:215.9mm;height:279.4mm;background:#fff;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+header .emp-sep{width:1px;height:28px;background:#d5dad8;margin:0 6px 0 2px;flex:none}
+header .emp-btn{gap:8px;padding:4px 4px;min-width:0;flex:0 1 auto;text-align:left}
+header .emp-t{display:flex;flex-direction:column;line-height:1.1;min-width:0}
+header .emp-t b{font-size:18px;font-weight:800;color:var(--tx);white-space:nowrap;padding-bottom:1px}
+header .emp-t small{font-size:10px;font-weight:700;letter-spacing:.08em;color:#8a949b;margin-top:2px}
+header .emp-sw{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+header .emp-sw svg.ic{width:13px;height:13px;stroke-width:2.6}
+header #b_search svg.ic{margin-left:0}
+#empPop{position:fixed;inset:0;z-index:70}#empPop[hidden]{display:none}
+#empPop .ep-bg{position:absolute;inset:0;border:0;background:rgba(20,24,26,.12)}
+#empPop .ep-box{position:absolute;width:250px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(30,40,50,.18);padding:6px;display:flex;flex-direction:column;gap:4px}
+#empPop .ep-op{min-height:54px;border:0;border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:10px;background:#fff;color:var(--tx);cursor:pointer;text-align:left}
+#empPop .ep-op.on{background:#f3f6f4}#empPop .ep-op i{width:5px;align-self:stretch;border-radius:3px}
+#empPop .ep-op span{flex:1;display:flex;flex-direction:column}#empPop .ep-op b{font-size:15px}#empPop .ep-op small{font-size:11px;color:#8a949b}
+#empPop .ep-op svg.ic{width:18px;height:18px;color:var(--accd);stroke-width:2.8}
+.bq-in{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:0 12px;margin-top:4px}
+.bq-in input{border:0;background:none;flex:1;min-height:46px;font-size:16px;padding:0;margin:0;outline:none;box-shadow:none}
+.bq-sec{font-size:11px;font-weight:700;letter-spacing:.06em;color:#5b6770;text-transform:uppercase;margin:16px 2px 6px}
+.bq-row{width:100%;min-height:56px;border:0;background:#fff;border-radius:14px;padding:8px 12px;margin-bottom:6px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;color:var(--tx)}
+.bq-av{width:38px;height:38px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#23272b}
+.bq-av svg.ic{width:16px;height:16px}
+.bq-tx{flex:1;min-width:0;display:flex;flex-direction:column}.bq-tx b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bq-tx small{font-size:12px;color:#5b6770;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bq-amt{font-size:13px;white-space:nowrap}
+.pf-d{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #eef1ef;font-size:14px}.pf-d span{color:#5b6770}.pf-d b{text-align:right;overflow-wrap:anywhere}
 #visor{position:fixed;inset:0;z-index:60;background:#0e1113;display:flex;flex-direction:column}
 #visor[hidden]{display:none}
 #visor .vs-top{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;color:#fff;font-size:14px;font-weight:600}
@@ -373,8 +398,8 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 
 <div id="app" hidden>
   <header>
-    <div class="izq"><button onclick="menu()" aria-label="Menu" id="b_menu"></button><button onclick="ir('inicio')" aria-label="Home" class="logo"><svg viewBox="0 0 84 66" width="30" height="24" aria-hidden="true"><rect x="2" y="24" width="20" height="34" rx="4" fill="#8EC5FC"/><rect x="28" y="2" width="20" height="56" rx="4" fill="#A8E6CF"/><rect x="54" y="14" width="20" height="44" rx="4" fill="#FFD3A5"/><rect x="0" y="62" width="78" height="4" rx="2" fill="#fff"/></svg><h1>CMS</h1></button><select class="emp" id="b_emp" onchange="cambiarEmp(this.value)"></select></div>
-    <div class="izq"><button onclick="atras()" aria-label="Back" id="b_back" class="hbtn off"></button></div>
+    <div class="izq"><button onclick="menu()" aria-label="Menu" id="b_menu"></button><button onclick="ir('inicio')" aria-label="Home" class="logo"><svg viewBox="0 0 84 66" width="30" height="24" aria-hidden="true"><rect x="2" y="24" width="20" height="34" rx="4" fill="#8EC5FC"/><rect x="28" y="2" width="20" height="56" rx="4" fill="#A8E6CF"/><rect x="54" y="14" width="20" height="44" rx="4" fill="#FFD3A5"/><rect x="0" y="62" width="78" height="4" rx="2" fill="#fff"/></svg><h1>CMS</h1></button><span class="emp-sep"></span><button class="emp-btn" id="b_emp" onclick="menuEmp()"></button></div>
+    <div class="izq"><button onclick="formBuscar()" aria-label="Search" id="b_search" class="hbtn"></button><button onclick="atras()" aria-label="Back" id="b_back" class="hbtn off"></button></div>
   </header>
   <main id="view"><div class="empty">Loading…</div></main>
   <nav id="nav"></nav>
@@ -419,12 +444,16 @@ const ICONS = {
   legal:'<path d="M12 3v17M8 20h8M5 7h14M12 3.5 5 7M12 3.5 19 7"/><path d="M5 7l-3 6.5a3 3 0 0 0 6 0zM19 7l-3 6.5a3 3 0 0 0 6 0z"/>',
   eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
+  idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14 10h4M14 13h3"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
   share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M8.5 10H6v11h12V10h-2.5"/>',
   phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'
 };
 const ic = (n,size) => `<svg class="ic" viewBox="0 0 24 24" ${size?`style="width:${size}px;height:${size}px"`:''}>${ICONS[n]}</svg>`;
 document.getElementById('b_menu').innerHTML = ic('menu');
 document.getElementById('b_back').innerHTML = ic('back');
+document.getElementById('b_search').innerHTML = ic('search');
 new MutationObserver(()=>actBack()).observe(document.getElementById('sheet'),{attributes:true,attributeFilter:['hidden']});
 new MutationObserver(()=>actBack()).observe(document.getElementById('dlg'),{attributes:true,attributeFilter:['hidden']});
 
@@ -509,7 +538,6 @@ const EMPRESAS=[['diagus','Diagus Distribuidora'],['nenos','Nenos']];
 const EMP_LEGAL={diagus:{n:'Diagus Distribuidora, SRL',rnc:'132-738-642'},nenos:{n:'Nenos, SRL',rnc:'101-735-295'}};
 S.emp=(()=>{try{const v=localStorage.getItem('cms_emp');return EMPRESAS.some(e=>e[0]===v)?v:'diagus'}catch(e){return 'diagus'}})();
 const delaEmp=x=>(x.empresa||'diagus')===S.emp;
-function pintarEmp(){ const b=$('#b_emp'); if(b) b.innerHTML=EMPRESAS.map(([k,l])=>`<option value="${k}" ${k===S.emp?'selected':''}>${l}</option>`).join(''); }
 async function cambiarEmp(v){ S.emp=v; try{localStorage.setItem('cms_emp',v)}catch(e){} S.f={tipo:'',obra:'',partida:'',desde:'',hasta:'',q:''}; await cargar(); }
 const gId=id=>S.gastos.find(x=>x.id===id)||S.borradores.find(x=>x.id===id);
 const divisionDe=g=>g.division||((g.tipo==='obra'||g.obra_id)?'Constructora':'Distribuidora');
@@ -1654,17 +1682,131 @@ async function borrarNota(id){
   cerrar(); await cargar(); toast('Deleted');
 }
 
+/* ---------- Company switch (header) ---------- */
+const EMP_UI={diagus:{t:'Diagus',sub:'DISTRIBUIDORA',c:'#4f7fc0',bg:'#dce6f5'},nenos:{t:'Nenos',sub:'SRL',c:'#b8901f',bg:'#f6e7b4'}};
+function pintarEmp(){ const b=$('#b_emp'); if(!b) return; const u=EMP_UI[S.emp]||EMP_UI.diagus;
+  b.innerHTML=`<span class="emp-t"><b style="box-shadow:inset 0 -3px 0 ${u.bg}">${u.t}</b></span><span class="emp-sw" style="background:${u.bg};color:${u.c}">${ic('swap',13)}</span>`;
+  b.setAttribute('aria-label','Company: '+(EMPRESAS.find(x=>x[0]===S.emp)||['',''])[1]+'. Tap to change'); }
+function menuEmp(){
+  let p=$('#empPop'); if(p&&!p.hidden){ cerrarEmp(); return; }
+  if(!p){ p=document.createElement('div'); p.id='empPop'; document.body.appendChild(p); }
+  const r=$('#b_emp').getBoundingClientRect();
+  p.innerHTML=`<button class="ep-bg" onclick="cerrarEmp()" aria-label="Close"></button><div class="ep-box" style="top:${r.bottom+6}px;left:${Math.max(8,r.left-6)}px">${EMPRESAS.map(([k,l])=>{ const u=EMP_UI[k]||EMP_UI.diagus;
+    return `<button class="ep-op ${k===S.emp?'on':''}" onclick="cerrarEmp();${k===S.emp?'':`cambiarEmp('${k}')`}"><i style="background:${u.c}"></i><span><b>${u.t}</b><small>${esc(EMP_LEGAL[k]?.n||l)}${EMP_LEGAL[k]?.rnc?' · RNC '+EMP_LEGAL[k].rnc:''}</small></span>${k===S.emp?ic('check',18):''}</button>`; }).join('')}</div>`;
+  p.hidden=false;
+}
+function cerrarEmp(){ const p=$('#empPop'); if(p){ p.hidden=true; p.innerHTML=''; } }
+
+/* ---------- Search: people, projects, tasks and expenses ---------- */
+const nrm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function formBuscar(){
+  abrir(`<div class="h fijo"><h2 style="margin:0">Search</h2><button class="btn sm sec" onclick="cerrar()">Close</button></div>
+  <div class="bq-in">${ic('search',18)}<input id="bq" type="search" placeholder="Name, ID, phone, project, task…" autocomplete="off" oninput="pintarBusqueda()"></div>
+  <div id="bq_res"><div class="s" style="margin-top:12px">Type a name to see everything saved about that person.</div></div>`);
+  setTimeout(()=>$('#bq')?.focus(),300);
+}
+function pintarBusqueda(){
+  const q=nrm($('#bq').value.trim()), box=$('#bq_res'); if(!box) return;
+  if(q.length<2){ box.innerHTML='<div class="s" style="margin-top:12px">Type at least 2 letters.</div>'; return; }
+  const has=(...vs)=>vs.some(v=>nrm(v).includes(q)), dig=q.replace(/\D/g,''), hasD=(...vs)=>dig.length>=3&&vs.some(v=>String(v||'').replace(/\D/g,'').includes(dig));
+  const emps=S.empleados.filter(e=>has(e.nombre,e.apodo,e.puesto)||hasD(e.cedula,e.telefono));
+  const sups=S.suplidores.filter(s=>has(s.nombre,s.apodo,s.profesion)||hasD(s.documento,s.telefono));
+  const obs=S.obras.filter(o=>has(o.nombre,o.cliente,o.direccion));
+  const tas=S.tareas.filter(t=>!t.parent_id&&has(t.texto,t.encargado,t.notas)).slice(0,8);
+  const gas=S.gastos.filter(g=>has(g.descripcion,g.suplidor,g.ncf)).slice(0,8);
+  const fila=(ini,col,t,sub,fn,right='')=>`<button class="bq-row" onclick="${fn}"><span class="bq-av" style="background:${col}">${ini}</span><span class="bq-tx"><b>${t}</b><small>${sub}</small></span>${right}</button>`;
+  const sec=(t,html)=>html?`<div class="bq-sec">${t}</div>${html}`:'';
+  const out=sec('People · employees',emps.map(e=>fila(esc(iniDe(e.nombre)),'#a8d5ba',esc(e.nombre),esc([e.puesto||'Employee',e.telefono].filter(Boolean).join(' · ')),`verPersona('emp','${e.id}')`)).join(''))
+    +sec('People · suppliers and subcontractors',sups.map(s=>fila(esc(iniDe(s.nombre)),'#a9c7ea',esc(s.nombre),esc([s.profesion||(s.tipo==='empresa'?'Company':'Individual'),s.telefono].filter(Boolean).join(' · ')),`verPersona('sup','${s.id}')`)).join(''))
+    +sec('Projects',obs.map(o=>fila(ic('budget',16),'#f6c9a0',esc(o.nombre),esc([o.cliente,o.direccion].filter(Boolean).join(' · ')||'Project'),`cerrar();ir('budgets',1);S.bobra='${o.id}';render()`)).join(''))
+    +sec('Tasks',tas.map(t=>fila(ic('note',16),'#eef1ef',esc(t.texto),esc([t.encargado,t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · ')||(t.hecho?'Done':'Pending')),`abrirTarea('${t.id}')`)).join(''))
+    +sec('Expenses',gas.map(g=>fila(ic('receipt',16),'#eef1ef',esc(g.descripcion||g.suplidor||'Expense'),esc([fecha(g.fecha),g.suplidor].filter(Boolean).join(' · ')),`formGasto('${g.id}')`,`<b class="bq-amt">${fmt(g.monto_total)}</b>`)).join(''));
+  box.innerHTML=out||'<div class="empty">Nothing found.</div>';
+}
+async function verPersona(tipo,id){
+  const esE=tipo==='emp', p=(esE?S.empleados:S.suplidores).find(x=>x.id===id); if(!p) return;
+  const doc=esE?p.cedula:p.documento, tel=p.telefono;
+  const tareas=S.tareas.filter(t=>!t.parent_id&&t.encargado===p.nombre).sort((a,b)=>(a.hecho?1:0)-(b.hecho?1:0)||String(b.fecha_limite||'').localeCompare(String(a.fecha_limite||'')));
+  const pend=tareas.filter(t=>!t.hecho);
+  const contratos=esE?[]:(S.subcontratos||[]).filter(s=>s.suplidor_id===id);
+  const gastos=esE?[]:S.gastos.filter(g=>g.suplidor_id===id||(!g.suplidor_id&&g.suplidor===p.nombre));
+  const pagos=esE?S.pagos.filter(x=>x.empleado_id===id):[];
+  const adel=esE?pendAdel(id):0;
+  const dato=(k,v)=>v?`<div class="pf-d"><span>${k}</span><b>${esc(v)}</b></div>`:'';
+  const wa=tel?telWA(tel):'';
+  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="formBuscar()">‹ Search</button>${circBtn('pencil',esE?`formEmpleado('${id}')`:`formSup('${id}')`,'Edit',36)}</div>
+  <div class="tcard"><div style="display:flex;align-items:center;gap:12px"><span class="bq-av" style="width:52px;height:52px;font-size:17px;background:${esE?'#a8d5ba':'#a9c7ea'}">${esc(iniDe(p.nombre))}</span>
+    <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(p.nombre)}</div><div class="s">${esE?esc(p.puesto||'Employee')+(p.activo===false?' · Inactive':''):esc(p.profesion||(p.tipo==='empresa'?'Company':'Individual'))}${p.apodo?' · “'+esc(p.apodo)+'”':''}</div></div></div>
+    ${tel?`<div style="display:flex;gap:8px;margin-top:12px"><a class="btn sec" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px" href="tel:${esc(String(tel).replace(/[^\d+]/g,''))}">${ic('phone',16)} Call</a>${wa?`<button class="btn sec" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px" onclick="abrirWhatsApp('${wa}','')">${ic('wa',16)} WhatsApp</button>`:''}</div>`:''}
+    <div style="margin-top:12px">${dato(esE?'ID / Passport':(p.tipo==='empresa'?'RNC':'ID / Passport'),doc)}${dato('Phone',tel)}${dato('Email',p.correo)}${dato('Address',p.direccion)}${dato('Bank',[p.banco,p.cuenta_banco].filter(Boolean).join(' · '))}
+      ${esE?dato('Salary',p.sueldo?fmt(p.sueldo)+' · '+(PAY_LBL[p.tipo_sueldo]||p.tipo_sueldo||''):'')+(adel?dato('Pending advances',fmt(adel)):''):''}</div>
+    ${p.notas?`<div class="s" style="margin-top:8px;white-space:pre-line">${esc(p.notas)}</div>`:''}
+  </div>
+  <div class="tcard"><div class="tc-hd"><b>ID photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID photos. Add them with the pencil.</div>'}</div></div>
+  ${contratos.length?`<div class="tcard"><div class="tc-hd"><b>Contracts <em>· ${contratos.length}</em></b></div>${contratos.map(s=>{ const c=calcSub(s), e=SUB_EST[s.estado]||SUB_EST.proceso, o=S.obras.find(x=>x.id===s.obra_id);
+    return `<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="verSub('${s.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(o?.nombre||'Project')} · ${esc(s.oficio||'')}</div><div class="s">${fmt(c.P)} · paid ${fmt(c.pagado)}</div></div>${chipSub(e[0],e[1],e[2])}</div>`; }).join('')}</div>`:''}
+  <div class="tcard"><div class="tc-hd"><b>Tasks <em>· ${pend.length} pending</em></b></div>${tareas.slice(0,6).map(t=>`<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="abrirTarea('${t.id}')"><div style="min-width:0"><div class="t" style="font-size:14px;${t.hecho?'text-decoration:line-through;color:#8a949b':''}">${esc(t.texto)}</div><div class="s">${esc([nomObra(t.obra_id),t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="s">No tasks.</div>'}</div>
+  ${esE?`<div class="tcard"><div class="tc-hd"><b>Payroll payments <em>· ${pagos.length}</em></b></div>${pagos.slice(0,5).map(x=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0"><span class="s">${fecha(x.fecha_pago)}</span><b>${fmt(x.neto)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}</div>`
+   :`<div class="tcard"><div class="tc-hd"><b>Expenses <em>· ${fmt(sum(gastos,g=>g.monto_total))}</em></b></div>${gastos.slice(0,5).map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0;cursor:pointer" onclick="formGasto('${g.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(g.descripcion||'Expense')}</div><div class="s">${fecha(g.fecha)}${g.obra_id?' · '+esc(nomObra(g.obra_id)):''}</div></div><b>${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No expenses.</div>'}</div>`}`);
+  if((p.fotos_id||[]).length){ const us=await urlsMedia(p.fotos_id); document.querySelectorAll('#pf_ids .tc-m').forEach((b,i)=>{ if(us[i]) b.innerHTML=`<img src="${us[i]}" alt="">`; }); }
+}
+async function verIDPersona(tipo,id,i){ const p=(tipo==='emp'?S.empleados:S.suplidores).find(x=>x.id===id); const us=await urlsMedia(p.fotos_id); visor(us.map(u=>({u,v:false})),i); }
+
 /* ---------- Gallery ---------- */
+async function verIDs(i){ const L=S.idsLista||[]; const us=await urlsMedia(L.map(x=>x.p)); visor(L.map((x,k)=>({u:us[k],v:false})),i); }
+/* ID photos (cédula / passport) for employees and suppliers. Files go under ids/ with the person's name, and are never deleted */
+const bloqueID=()=>`<label>ID photos (cédula / passport)</label><div id="s_ids" class="fotos"></div>
+  <label class="addfoto">${ic('idcard',20)} Add ID photo<input type="file" accept="image/*" multiple hidden onchange="subirID(this)"></label> <span class="s" id="s_idsub"></span>`;
+async function pintarID(){
+  const box=$('#s_ids'); if(!box) return; const L=[...(S.idTmp||[])];
+  if(!L.length){ box.innerHTML='<div class="s">No ID photos.</div>'; return; }
+  const us=await urlsMedia(L);
+  box.innerHTML=L.map((p,i)=>`<div class="foto"><a href="#" onclick="event.preventDefault();verIDTmp(${i})"><img src="${us[i]}" alt="ID"></a><button onclick="quitarID(${i})">✕</button></div>`).join('');
+}
+async function verIDTmp(i){ const us=await urlsMedia(S.idTmp); visor(us.map(u=>({u,v:false})),i); }
+function quitarID(i){ S.idTmp.splice(i,1); pintarID(); }
+async function subirID(input){
+  const files=[...input.files]; input.value=''; const nom=slug(S.idNombre?.()||'persona');
+  const msg=x=>{ const el=$('#s_idsub'); if(el) el.textContent=x; };
+  for(const f of files){ try{ S.idTmp.push(await subirMedia(f,`ids/${nom}__`,msg)); }catch(e){ toast(e.message,6000); } }
+  msg(''); S.idsLista=null; pintarID();
+}
+async function guardarConID(t,id,d){
+  if(!id && CON_EMP.includes(t)) d={...d,empresa:S.emp};
+  const {error}=id?await sb.from(t).update(d).eq('id',id):await sb.from(t).insert(d);
+  if(error) return toast(/fotos_id/.test(error.message)?'Run the ID photos SQL in Supabase first':'Error: '+error.message);
+  cerrar(); await cargar(); toast('Saved');
+}
+const cambioID=orig=>JSON.stringify(orig||[])!==JSON.stringify(S.idTmp||[]);
 function fotosTodas(){
   const L=[], dia=v=>String(v||'').slice(0,10);
   S.gastos.forEach(g=>(g.fotos||[]).forEach(p=>L.push({p,f:dia(g.fecha)})));
   return L.sort((a,b)=>b.f.localeCompare(a.f));
 }
 function vGaleria(){
-  const n=fotosTodas().length;
-  return n ? `<div class="s" style="margin:0 0 8px">${n} photo${n===1?'':'s'}</div><div class="gal" id="gal"></div>` : '<div class="empty">No photos yet.</div>';
+  S.galF=S.galF||'inv';
+  const n=fotosTodas().length, nid=S.idsLista?S.idsLista.length:null;
+  const carpeta=(k,icn,t,c)=>`<button onclick="S.galF='${k}';render()" style="flex:1;min-height:64px;border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:pointer;text-align:left;${S.galF===k?'border:2px solid var(--accd);background:#e4f2ea;color:#1f4d3a':'border:1px solid var(--bd);background:#fff;color:#3a4146'}">
+    <span style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:${S.galF===k?'#fff':'#eef1ef'}">${ic(icn,20)}</span><span><b style="font-size:15px">${t}</b><div class="s gcnt-${k}">${c==null?'…':c+(c===1?' photo':' photos')}</div></span></button>`;
+  const top=`<div style="display:flex;gap:10px;margin-bottom:12px">${carpeta('inv','receipt','Invoices',n)}${carpeta('id','idcard','ID',nid)}</div>`;
+  if(S.galF==='id') return top+`<div class="s" style="margin:0 0 8px">ID cards and passports. They stay saved here even if the person is deleted.</div><div class="gal gal-id" id="gal"></div>`;
+  return top+(n ? `<div class="gal" id="gal"></div>` : '<div class="empty">No photos yet.</div>');
 }
+async function listaIDs(){
+  try{ const {data,error}=await sb.storage.from(BUCKET).list('ids',{limit:1000,sortBy:{column:'created_at',order:'desc'}});
+    if(error||!Array.isArray(data)) return [];
+    return data.filter(f=>f.name&&!f.name.startsWith('.')).map(f=>({p:'ids/'+f.name,n:(f.name.split('__')[0]||'').replace(/-/g,' ')})); }
+  catch(e){ return []; }
+}
+const cntIDs=L=>{ const c=document.querySelector('#view .gcnt-id'); if(c&&S.tab==='galeria') c.textContent=L.length+(L.length===1?' photo':' photos'); };
 async function cargarGaleria(){
+  if(S.galF==='id'){ const box=$('#gal'); if(!box) return; const L=S.idsLista=await listaIDs();
+    if(S.tab!=='galeria'||S.galF!=='id') return; cntIDs(L);
+    if(!L.length){ box.outerHTML='<div class="empty">No ID photos yet. Add them in each employee or supplier.</div>'; return; }
+    const us=await urlsMedia(L.map(x=>x.p));
+    box.innerHTML=L.map((x,i)=>`<div class="gi"><img alt="" loading="lazy" src="${us[i]}" onclick="verIDs(${i})"><span>${esc(x.n)}</span></div>`).join('');
+    return; }
+  if(S.idsLista==null) listaIDs().then(L=>{ S.idsLista=L; cntIDs(L); });
   const L=fotosTodas(), box=$('#gal'); if(!L.length||!box) return;
   box.innerHTML=L.map(()=>'<img alt="" loading="lazy">').join('');
   const urls=[];
@@ -2012,7 +2154,7 @@ function listaSup(){
 function tipoSup(v){ $('#s_doclbl').textContent=v==='empresa'?'RNC':'ID / Passport'; $('#s_profw').hidden=v!=='particular'; }
 function formSup(id){
   const s=S.suplidores.find(x=>x.id===id)||{tipo:'empresa',fotos:[]};
-  S.fotosTmp=[...(s.fotos||[])]; S.fotosDir='';
+  S.fotosTmp=[...(s.fotos||[])]; S.fotosDir=''; S.idTmp=[...(s.fotos_id||[])]; S.idNombre=()=>$('#s_nom')?.value||s.nombre;
   const gs=id?S.gastos.filter(g=>g.suplidor_id===id).slice(0,10):[];
   abrir(`<h2>${id?'Edit':'New'} supplier</h2>
   <label>Name</label><input id="s_nom" value="${esc(s.nombre)}">
@@ -2033,6 +2175,7 @@ function formSup(id){
   </div>
   <datalist id="dl_ban">${BANKS.map(b=>`<option value="${b}">`).join('')}</datalist>
   <label>Notes</label><textarea id="s_not" style="min-height:90px">${esc(s.notas)}</textarea>
+  ${bloqueID()}
   ${bloqueFotos()}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrarSup('${id}')">Delete</button>`:''}
@@ -2041,7 +2184,7 @@ function formSup(id){
   </div>
   ${gs.length?`<div class="card" style="margin-top:16px"><div class="h"><h2>Recent expenses</h2></div>
     ${gs.map(g=>`<div class="asis" style="cursor:pointer" onclick="formGasto('${g.id}')"><div class="nm">${fecha(g.fecha)} · ${esc(g.descripcion||nomObra(g.obra_id)||'')}</div><b>${fmt(g.monto_total)}</b></div>`).join('')}</div>`:''}`);
-  pintarFotos();
+  pintarFotos(); pintarID();
 }
 async function guardarSup(id){
   const tipo=$('#s_tipo').value, raw=$('#s_doc').value;
@@ -2052,8 +2195,9 @@ async function guardarSup(id){
     banco:$('#s_ban').value.trim(), cuenta_banco:$('#s_cta').value.trim(), notas:$('#s_not').value, fotos:S.fotosTmp};
   if(!d.nombre) return toast('Enter the supplier name');
   if(tipo==='empresa' && d.documento && ![9,11].includes(d.documento.length) && !confirm(`The RNC has ${d.documento.length} digits. Save anyway?`)) return;
+  if(cambioID(S.suplidores.find(x=>x.id===id)?.fotos_id)) d.fotos_id=S.idTmp;
   await limpiarFotos(S.suplidores.find(x=>x.id===id)?.fotos, d.fotos);
-  await guardar('suplidores',id,d);
+  await guardarConID('suplidores',id,d);
 }
 async function borrarSup(id){
   const s=S.suplidores.find(x=>x.id===id);
@@ -2078,7 +2222,7 @@ function vEmpleados(){
 function formEmpleado(id){
   const e=S.empleados.find(x=>x.id===id)||{tipo_sueldo:'diario',activo:true,fotos:[]};
   const ads=S.adelantos.filter(a=>a.empleado_id===id).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
-  S.fotosTmp=[...(e.fotos||[])]; S.fotosDir='empleados/';
+  S.fotosTmp=[...(e.fotos||[])]; S.fotosDir='empleados/'; S.idTmp=[...(e.fotos_id||[])]; S.idNombre=()=>$('#e_nom')?.value||e.nombre;
   abrir(`<h2>${id?'Edit':'New'} employee</h2>
   <div class="row"><div><label>Name</label><input id="e_nom" value="${esc(e.nombre)}"></div><div><label>Nickname</label><input id="e_apo" value="${esc(e.apodo)}"></div></div>
   <div class="row"><div><label>ID / Passport</label><input id="e_ced" value="${esc(e.cedula)}"></div><div><label>Phone</label><input id="e_tel" type="tel" value="${esc(e.telefono)}"></div></div>
@@ -2088,6 +2232,7 @@ function formEmpleado(id){
   <div class="s" id="e_hint">${SAL_HINT[e.tipo_sueldo]||''}</div>
   <label class="chk"><input type="checkbox" id="e_act" ${e.activo?'checked':''}> Active</label>
   <label class="chk"><input type="checkbox" id="e_fn" ${e.fuera_nomina?'checked':''}> <span>Not on payroll<br><span class="s">Can be assigned tasks, but stays out of Payroll and attendance.</span></span></label>
+  ${bloqueID()}
   ${bloqueFotos()}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrar('empleados','${id}')">Delete</button>`:''}
@@ -2099,15 +2244,16 @@ function formEmpleado(id){
     <button class="btn sm" onclick="guardarAdelanto('${id}')">Add</button></div>
     ${ads.map(a=>`<div class="asis" style="cursor:pointer" onclick="formAdelanto('${a.id}')"><div class="nm">${fecha(a.fecha)} ${esc(a.nota||'')}</div><b>${fmt(a.monto)}</b> ${a.descontado?'<span class="tag">Deducted</span>':'<span class="tag d">Pending</span>'}</div>`).join('')}
   </div>`:''}`);
-  pintarFotos();
+  pintarFotos(); pintarID();
 }
 async function guardarEmpleado(id){
   const d={nombre:$('#e_nom').value.trim(),apodo:$('#e_apo').value.trim()||null,cedula:alnum($('#e_ced').value),telefono:$('#e_tel').value.trim(),puesto:$('#e_pue').value.trim(),
     tipo_sueldo:$('#e_tipo').value,sueldo:num('#e_sue'),activo:$('#e_act').checked,fotos:S.fotosTmp};
   if($('#e_fn').checked||S.empleados.find(x=>x.id===id)?.fuera_nomina) d.fuera_nomina=$('#e_fn').checked;
   if(!d.nombre) return toast('Enter the employee name');
+  if(cambioID(S.empleados.find(x=>x.id===id)?.fotos_id)) d.fotos_id=S.idTmp;
   await limpiarFotos(S.empleados.find(x=>x.id===id)?.fotos, d.fotos);
-  await guardar('empleados',id,d);
+  await guardarConID('empleados',id,d);
 }
 function formAdelanto(id){
   const a=S.adelantos.find(x=>x.id===id); if(!a) return;
@@ -2348,14 +2494,15 @@ function vLegal(){
   <div style="display:flex;gap:8px;margin-bottom:12px">${chip('todos','All')}${chip('activos','Active')}${chip('cerrados','Closed')}</div>
   ${ls.map(s=>{ const sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id), e=SUB_EST[s.estado]||SUB_EST.proceso, c=calcSub(s);
     return `<div class="card" style="padding:14px">
-      <div style="display:flex;align-items:flex-start;gap:10px" onclick="verSub('${s.id}')">
-        <div style="flex:1;min-width:0"><div class="t" style="font-size:15px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre].filter(Boolean).join(' · '))}</div></div>${chipSub(e[0],e[1],e[2])}</div>
+      <div style="display:flex;align-items:flex-start;gap:8px">
+        <div style="flex:1;min-width:0" onclick="verSub('${s.id}')"><div class="t" style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sp.nombre)}</div><div style="display:flex;align-items:center;gap:6px;margin-top:2px;min-width:0"><span class="s" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc([s.oficio,o?.nombre].filter(Boolean).join(' · '))}</span>${chipSub(e[0],e[1],e[2])}</div></div>
+        <div style="display:flex;gap:6px;flex:none">${circBtn('eye',`contratoSub('${s.id}','ver')`,'View contract',34)}${circBtn('pencil',`formSub('${s.obra_id}','${s.id}')`,'Edit',34)}${circBtn('share',`contratoSub('${s.id}')`,'Share contract',34,true)}</div></div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px" onclick="verSub('${s.id}')">
         <div><div class="s" style="font-size:10px;font-weight:700">PRICE</div><b style="font-size:12px;white-space:nowrap">${fmt(c.P)}</b></div>
         <div><div class="s" style="font-size:10px;font-weight:700">START</div><b style="font-size:12px">${s.inicio?fecha(s.inicio):'—'}</b></div>
         <div><div class="s" style="font-size:10px;font-weight:700">DUE</div><b style="font-size:12px;${c.tarde?'color:#b33a3a':''}">${s.entrega?fecha(s.entrega):'—'}</b></div></div>
       ${!s.descripcion?`<div class="s" style="margin-top:8px;color:#9a4410">Add "Work to do" before printing.</div>`:''}
-      <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:10px">${circBtn('eye',`contratoSub('${s.id}','ver')`,'View contract',44)}${circBtn('pencil',`formSub('${s.obra_id}','${s.id}')`,'Edit',44)}${circBtn('share',`contratoSub('${s.id}')`,'Share contract',44,true)}</div>
+      
     </div>`; }).join('')||`<div class="empty">${all.length?'Nothing here.':'No contracts yet. Tap “+ New contract”.'}</div>`}`;
 }
 /* ---------- Subcontractors (ajusteros) per project ---------- */
