@@ -341,6 +341,13 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .tc-st.on .tx{color:#8a949b;text-decoration:line-through}
 .tc-done{width:100%;height:50px;border-radius:16px;font-size:16px;margin-top:2px}
 .tc-done:not(.sec){background:var(--accd);color:#fff}
+#cprev{position:fixed;inset:0;z-index:60;background:#d9dcda;display:flex;flex-direction:column;overflow:hidden;width:100vw}
+#cprev[hidden]{display:none}
+#cprev .cp-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#f7f8f7;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+#cprev .cp-top b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cprev .cp-body{flex:1;min-height:0;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}
+#cprev .cp-pages{transform-origin:0 0;font-family:Helvetica,Arial,sans-serif}
+#cprev .cp-pg{position:relative;width:215.9mm;height:279.4mm;background:#fff;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 #visor{position:fixed;inset:0;z-index:60;background:#0e1113;display:flex;flex-direction:column}
 #visor[hidden]{display:none}
 #visor .vs-top{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;color:#fff;font-size:14px;font-weight:600}
@@ -410,6 +417,9 @@ const ICONS = {
   check:'<path d="M5 12l4 4 10-10"/>',
   mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
   legal:'<path d="M12 3v17M8 20h8M5 7h14M12 3.5 5 7M12 3.5 19 7"/><path d="M5 7l-3 6.5a3 3 0 0 0 6 0zM19 7l-3 6.5a3 3 0 0 0 6 0z"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
+  share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M8.5 10H6v11h12V10h-2.5"/>',
   phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'
 };
 const ic = (n,size) => `<svg class="ic" viewBox="0 0 24 24" ${size?`style="width:${size}px;height:${size}px"`:''}>${ICONS[n]}</svg>`;
@@ -1513,6 +1523,7 @@ async function urlsMedia(paths){
   if(falta.length){ const {data}=await sb.storage.from(BUCKET).createSignedUrls(falta,3600); (data||[]).forEach((d,i)=>{ if(d?.signedUrl) S.mUrls[falta[i]]=d.signedUrl; }); }
   return paths.map(p=>S.mUrls[p]||'');
 }
+const circBtn=(icn,fn,lbl,sz,dark)=>`<button onclick="${fn}" aria-label="${lbl}" title="${lbl}" style="width:${sz}px;height:${sz}px;flex:none;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;${dark?'border:0;background:#3a4146;color:#fff':'border:1px solid var(--bd);background:#fff;color:#3a4146'}">${ic(icn,Math.round(sz*0.46))}</button>`;
 const IC_EDIT='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
 const IC_PLAY='<svg width="14" height="14" viewBox="0 0 24 24" fill="#23272b" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 function abrirTarea(id){
@@ -2344,7 +2355,7 @@ function vLegal(){
         <div><div class="s" style="font-size:10px;font-weight:700">START</div><b style="font-size:12px">${s.inicio?fecha(s.inicio):'—'}</b></div>
         <div><div class="s" style="font-size:10px;font-weight:700">DUE</div><b style="font-size:12px;${c.tarde?'color:#b33a3a':''}">${s.entrega?fecha(s.entrega):'—'}</b></div></div>
       ${!s.descripcion?`<div class="s" style="margin-top:8px;color:#9a4410">Add "Work to do" before printing.</div>`:''}
-      <div class="row" style="margin-top:10px"><button class="btn sec" onclick="formSub('${s.obra_id}','${s.id}')">Edit</button><button class="btn" onclick="contratoSub('${s.id}')">Contract PDF</button></div>
+      <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:10px">${circBtn('eye',`contratoSub('${s.id}','ver')`,'View contract',44)}${circBtn('pencil',`formSub('${s.obra_id}','${s.id}')`,'Edit',44)}${circBtn('share',`contratoSub('${s.id}')`,'Share contract',44,true)}</div>
     </div>`; }).join('')||`<div class="empty">${all.length?'Nothing here.':'No contracts yet. Tap “+ New contract”.'}</div>`}`;
 }
 /* ---------- Subcontractors (ajusteros) per project ---------- */
@@ -2355,7 +2366,7 @@ const pctR=s=>{ const v=Number(s?.pct_retencion); return isFinite(v)&&v>=0&&v<=1
 const subTipo=s=>({adelanto:'Advance','80':pctF(s)+'% on completion','20':pctR(s)+'% retention',otro:'Other payment'});
 const SUB_TIPO=subTipo(null);
 const subTipoEs=s=>({adelanto:'Adelanto','80':`Pago ${pctF(s)} %`,'20':`Pago ${pctR(s)} %`,otro:'Pago'});
-const MULTA_TIPOS=[['limpieza','Area not clean',1500,true],['atraso','Delay',3000,true],['horario','Late arrival',1000,true],['otra','Other',0,false]];
+const MULTA_TIPOS=[['horario','Late arrival',1000,true],['limpieza','Area not clean',1500,true],['atraso','Delay',3000,true],['otra','Other',0,false]];
 const subsObra=oid=>(S.subcontratos||[]).filter(s=>s.obra_id===oid);
 const supDe=s=>S.suplidores.find(x=>x.id===s?.suplidor_id)||{nombre:'(deleted supplier)'};
 const iniDe=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -2387,7 +2398,7 @@ function seccionSubs(o){
       <div style="background:#fce3d2;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#8a4a1f">YOU OWE NOW</div><div style="font-size:15px;font-weight:700;color:#5e3012">${fmt(debe)}</div></div>
       <div style="background:#e0ebf8;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#2c4a73">RETAINED</div><div style="font-size:15px;font-weight:700;color:#1f3a5f">${fmt(ret)}</div></div></div>`:''}
     ${ss.map((s,i)=>{ const c=cs[i], sp=supDe(s), e=SUB_EST[s.estado]||SUB_EST.proceso;
-      return `<div onclick="verSub('${s.id}')" style="cursor:pointer;border-top:1px solid var(--bd);padding:12px 0">
+      return `<div onclick="verSub('${s.id}')" style="cursor:pointer;background:#f4f6f5;border:1px solid #e4e9e6;border-radius:16px;padding:12px;margin-top:10px">
         <div style="display:flex;align-items:center;gap:10px">
           <span style="width:40px;height:40px;flex:none;border-radius:50%;background:${SUB_COL[i%SUB_COL.length]};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${esc(iniDe(sp.nombre))}</span>
           <div style="flex:1;min-width:0"><div class="t" style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sp.nombre)}</div><div class="s">${esc(s.oficio||'')}</div></div>
@@ -2409,7 +2420,7 @@ function verSub(id){
       <div style="flex:1;padding-bottom:12px;min-width:0"><div class="item" style="padding:0"><b style="font-size:14px">${tit}</b><b style="font-size:14px;white-space:nowrap">${fmt(monto)}</b></div>${det||''}<div class="s" style="margin-top:2px">${sub}</div></div></div>`; };
   const okAd=c.A>0&&c.pAd>=c.A, ok80=c.p80>0&&c.p80>=c.ochenta, ok20=c.p20>0&&c.p20>=c.veinte;
   const estados=Object.entries(SUB_EST).map(([k,v])=>`<button onclick="estadoSub('${id}','${k}')" style="flex:1;min-height:38px;border-radius:12px;font-size:12px;font-weight:700;cursor:pointer;${s.estado===k?`border:2px solid ${v[2]};background:${v[1]};color:${v[2]}`:'border:1px solid var(--bd);background:#fff;color:#5b6770'}">${v[0]}</button>`).join('');
-  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><span style="display:flex;gap:8px"><button class="tc-edit" style="color:#3a4146" onclick="contratoSub('${id}')">Contract</button><button class="tc-edit" onclick="formSub('${s.obra_id}','${id}')">${IC_EDIT} Edit</button></span></div>
+  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><span style="display:flex;gap:10px">${circBtn('eye',`contratoSub('${id}','ver')`,'View contract',38)}${circBtn('pencil',`formSub('${s.obra_id}','${id}')`,'Edit',38)}${circBtn('share',`contratoSub('${id}')`,'Share contract',38,true)}</span></div>
   <div class="tcard">
     <div style="display:flex;align-items:center;gap:12px"><span style="width:48px;height:48px;flex:none;border-radius:50%;background:#a9c7ea;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(iniDe(sp.nombre))}</span>
       <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre,sp.telefono].filter(Boolean).join(' · '))}</div></div></div>
@@ -2427,7 +2438,7 @@ function verSub(id){
     ${paso(ok20?'ok':'ret',pctR(s)+'% retained',c.veinte,c.p20?`Paid ${fmt(c.p20)}`:'Held until the client receives the work')}
   </div>
   <div class="tcard"><div class="tc-hd"><b>Fines${c.F?` <em style="color:#b33a3a">· ${fmt(c.F)}</em>`:''}</b><button class="tc-add" style="background:#fbe1e1;color:#9b2c2c;border:0" onclick="formMulta('${id}')">+ Fine</button></div>
-    ${c.multas.map((m,i)=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="borrarMulta('${id}',${i})"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(m.desc||'Fine')}</div><div class="s">${fecha(m.fecha)}${m.nota?' · '+esc(m.nota):''}</div></div><b style="color:#b33a3a;white-space:nowrap">−${fmtN(m.monto)}</b></div>`).join('')||'<div class="s">No fines.</div>'}
+    ${c.multas.map((m,i)=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="borrarMulta('${id}',${i})"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(m.desc||'Fine')}</div><div class="s">${fecha(m.fecha)}${m.nota?' · '+esc(m.nota):''}</div></div><span style="display:flex;align-items:center;gap:8px">${m.fotos?.length?`<button class="tc-add" style="height:30px;padding:0 9px" onclick="event.stopPropagation();fotosMulta('${id}',${i})" aria-label="See photos">${ic('camera',14)} ${m.fotos.length}</button>`:''}<b style="color:#b33a3a;white-space:nowrap">−${fmtN(m.monto)}</b></span></div>`).join('')||'<div class="s">No fines.</div>'}
   </div>
   <div class="tcard"><div class="tc-hd"><b>Payments</b></div>
     ${c.pagos.map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="formGasto('${g.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${subTipo(s)[g.sub_tipo]||'Payment'}${g.metodo_pago?' · '+esc(g.metodo_pago):''}</div><div class="s">${fecha(g.fecha)}${g.partida?' · '+esc(g.partida):''}${g.ncf?' · NCF '+esc(g.ncf):''}</div></div><b style="color:#2e6e53;white-space:nowrap">${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}
@@ -2452,23 +2463,41 @@ function enLetras(n){
 }
 const montoLetras=n=>{ const e=Math.floor(Math.abs(n)), c=Math.round((Math.abs(n)-e)*100); let w=enLetras(e); w=w.replace(/(^|\s)uno$/,'$1un').replace(/veintiuno$/,'veintiún'); return `${w} pesos dominicanos con ${String(c).padStart(2,'0')}/100`.toUpperCase(); };
 
-async function contratoSub(id){
+async function contratoSub(id,modo){
   if(!window.jspdf) return toast('Could not load the PDF tool. Check your connection.');
   const s=S.subcontratos.find(x=>x.id===id); if(!s) return;
   const sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id)||{}, LG=EMP_LEGAL[S.emp]||EMP_LEGAL.diagus;
   const P=Number(s.precio)||0, A=Number(s.adelanto)||0, m=v=>`RD$ ${fmtN(v)} (${montoLetras(v)})`, mat=s.materiales_contratante!==false;
   const f=v=>v?new Date(v+'T12:00').toLocaleDateString('es-DO',{day:'numeric',month:'long',year:'numeric'}):'____________';
+  // Only characters the PDF font can draw (contact names and phones often carry invisible marks)
+  const limpio=t=>String(t??'').normalize('NFC').replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/[^\x20-\x7E\u00A0-\u00FF\n]/g,'').replace(/[ \t]+/g,' ').trim();
+  const ced=d=>{ const x=String(d||'').replace(/\D/g,''); return x.length===11?`${x.slice(0,3)}-${x.slice(3,10)}-${x.slice(10)}`:limpio(d); };
+  const tel=t=>{ let x=String(t||'').replace(/\D/g,''); if(x.length===11&&x[0]==='1') x=x.slice(1); return x.length===10?`${x.slice(0,3)}-${x.slice(3,6)}-${x.slice(6)}`:limpio(t); };
+  const trabajo=limpio(s.descripcion).replace(/^[-•*]\s*/,'').replace(/[.\s]+$/,'');
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'letter'});
-  const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), X=18, AN=W-36;
-  let y=20;
-  const linea=(txt,{b=false,size=9,gap=1.4}={})=>{ doc.setFont('helvetica',b?'bold':'normal'); doc.setFontSize(size);
-    const ls=doc.splitTextToSize(txt,AN); if(y+ls.length*size*0.42>H-16){ doc.addPage(); y=18; } doc.text(ls,X,y); y+=ls.length*size*0.42+gap; };
-  const art=(tit,txt)=>{ y+=1.2; linea(tit,{b:true,size:10,gap:0.8}); (Array.isArray(txt)?txt:[txt]).forEach(t=>linea(t)); };
-  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text('CONTRATO DE SUBCONTRATISTA',W/2,y,{align:'center'}); y+=6;
-  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(`${o.nombre||''}${o.direccion?' · '+o.direccion:''}`,W/2,y,{align:'center'}); y+=8;
-  linea(`EL CONTRATANTE: ${LG.n}, RNC ${LG.rnc}.`,{b:true});
-  linea(`EL SUBCONTRATISTA: ${sp.nombre}, cédula ${sp.documento?sp.documento:'____________________'}${sp.telefono?', teléfono '+sp.telefono:''}, quien trabaja de forma independiente${s.oficio?' en '+s.oficio.toLowerCase():''}.`,{b:true,gap:3});
-  art('1. Trabajo',`EL SUBCONTRATISTA realizará: ${s.descripcion||'________________________________________________'}, en la obra ${o.nombre||'________'}${o.direccion?', ubicada en '+o.direccion:''}. Cualquier trabajo adicional se hace solo con aprobación por escrito (puede ser por WhatsApp), con su precio acordado antes.`);
+  const OPS=[[]]; let opP=0; const st={b:false,fs:10,col:0};
+  if(modo==='ver'){ const o0={}; ['text','line','addPage','setPage','setFont','setFontSize','setTextColor'].forEach(k=>o0[k]=doc[k].bind(doc));
+    doc.text=(t,x,y,o)=>{ OPS[opP].push({t:Array.isArray(t)?t:[t],x,y,b:st.b,fs:st.fs,col:st.col,al:o&&o.align}); return o0.text(t,x,y,o); };
+    doc.line=(a,b,c,d)=>{ OPS[opP].push({line:[a,b,c,d]}); return o0.line(a,b,c,d); };
+    doc.addPage=(...a)=>{ OPS.push([]); opP=OPS.length-1; return o0.addPage(...a); };
+    doc.setPage=n=>{ opP=n-1; return o0.setPage(n); };
+    doc.setFont=(f,w)=>{ st.b=w==='bold'; return o0.setFont(f,w); };
+    doc.setFontSize=n=>{ st.fs=n; return o0.setFontSize(n); };
+    doc.setTextColor=c=>{ st.col=c; return o0.setTextColor(c); }; }
+  const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), X=18, AN=W-36, TOP=17, BOT=H-17;
+  const fuente=(b,size)=>{ doc.setFont('helvetica',b?'bold':'normal'); doc.setFontSize(size); };
+  const FIRMA=36, HEAD=19, CAP=BOT-TOP;
+  const alto=bl=>bl.reduce((h,p)=>h+(p.antes||0)+p.lines.length*p.lh+p.gap,0);
+  const armar=(FS,GAP)=>{
+  // Build blocks first, so they can be kept together across pages
+  const P_=(txt,o2={})=>{ const b=!!o2.b, size=o2.size||FS; fuente(b,size);
+    const lines=[]; limpio(txt).split('\n').forEach(par=>doc.splitTextToSize(par,AN).forEach((l,i,a)=>lines.push({t:l,last:i===a.length-1})));
+    return {lines,b,size,lh:size*0.43,gap:o2.gap??GAP,just:o2.just!==false,center:o2.center}; };
+  const grupos=[]; const G=(...ps)=>grupos.push(ps);
+  const art=(tit,txt)=>G(P_(tit,{b:true,size:FS+1,gap:1.2,just:false}),...(Array.isArray(txt)?txt:[txt]).map(t=>P_(t)));
+  G(P_(`EL CONTRATANTE: ${LG.n}, RNC ${LG.rnc}.`,{b:true}),
+    P_(`EL SUBCONTRATISTA: ${limpio(sp.nombre)}, cédula ${sp.documento?ced(sp.documento):'____________________'}${sp.telefono?', teléfono '+tel(sp.telefono):''}, quien trabaja de forma independiente${s.oficio?' (oficio: '+limpio(s.oficio)+')':''}.`,{b:true,gap:4}));
+  art('1. Trabajo',`EL SUBCONTRATISTA realizará los siguientes trabajos: ${trabajo||'________________________________________________'}, en la obra ${limpio(o.nombre)||'________'}${o.direccion?', ubicada en '+limpio(o.direccion):''}. Cualquier trabajo adicional se hace solo con aprobación por escrito (puede ser por WhatsApp), con su precio acordado antes.`);
   art('2. Plazo',`Inicio: ${f(s.inicio)}. Entrega: ${f(s.entrega)}. Por cada día de atraso injustificado se descontarán ${m(3000)} del pago pendiente.`);
   art('3. Precio, materiales y herramientas',[`El precio es de ${m(P)}, que incluye mano de obra, transporte y comida del personal (la traen o la piden ellos mismos)${mat?'':', además de los materiales'}.`,
     mat?'Los materiales necesarios para la ejecución del trabajo corren por cuenta de EL CONTRATANTE.':'Los materiales necesarios para la ejecución del trabajo corren por cuenta de EL SUBCONTRATISTA.',
@@ -2481,16 +2510,67 @@ async function contratoSub(id){
   art('6. Limpieza',`El área de trabajo debe ser entregada limpia y organizada al finalizar, todos los días. Hay fundas y sacos disponibles para la basura. Se cobrará una multa de ${m(1500)} por día si la misma no está en las condiciones indicadas.`);
   art('7. Multas','Las multas de este contrato se descuentan del pago siguiente.');
   art('8. Garantía, seguridad e independencia','EL SUBCONTRATISTA garantiza sus trabajos por 6 meses desde la recepción y corrige sin costo los defectos que se le señalen. Es responsable de la seguridad de su personal. No existe relación laboral entre EL CONTRATANTE y EL SUBCONTRATISTA o su personal.');
-  if(s.notas) art('9. Otras condiciones',s.notas);
-  y+=4; linea(`Firmado en Santo Domingo, República Dominicana, el ____ de ______________ de ________.`,{gap:16});
-  if(y>H-30){ doc.addPage(); y=30; }
-  const col=[X,W/2+6], wl=W/2-X-12;
-  doc.setLineWidth(0.3); col.forEach(cx=>doc.line(cx,y,cx+wl,y));
-  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('EL CONTRATANTE',col[0],y+5); doc.text('EL SUBCONTRATISTA',col[1],y+5);
-  doc.setFont('helvetica','normal'); doc.text(LG.n,col[0],y+10); doc.text(sp.nombre,col[1],y+10);
-  if(sp.documento) doc.text('Cédula '+sp.documento,col[1],y+15);
-  await descargar(doc.output('blob'),`Contrato ${sp.nombre} - ${o.nombre||'obra'}.pdf`.replace(/[\\/:*?"<>|]/g,''));
+  if(limpio(s.notas)) art('9. Otras condiciones',limpio(s.notas));
+  // The last clause, the place and date and the signatures always stay on the same page
+  const fin=grupos.pop();
+  fin.push(P_('Firmado en Santo Domingo, República Dominicana, el ____ de ______________ de ________, en dos originales, uno para cada parte.',{gap:0})); fin[fin.length-1].antes=3;
+  fin.firma=true;
+  grupos.push(fin);
+  return grupos; };
+  const hG=g=>alto(g)+(g.firma?FIRMA:0)+1.5;
+  // One page if it fits (tightening a little if needed); otherwise page 1 full and the rest, with the signatures, on page 2
+  let grupos=null, corte=-1;
+  for(const [fs,gap] of [[9.5,1.6],[9,1.2],[8.5,0.9],[8.2,0.7]]){ const gs=armar(fs,gap); if(HEAD+gs.reduce((t,g)=>t+hG(g),0)<=CAP){ grupos=gs; break; } }
+  if(!grupos) grupos=armar(9.5,1.6);
+  // Draw
+  const pinta=(p,y)=>{ fuente(p.b,p.size); y+=p.antes||0;
+    p.lines.forEach((ln,i)=>{ const yy=y+i*p.lh;
+      if(p.center){ doc.text(ln.t,W/2,yy,{align:'center'}); return; }
+      const ws=ln.t.split(' ');
+      if(!p.just||ln.last||ws.length<2){ doc.text(ln.t,X,yy); return; }
+      const anchos=ws.map(w=>doc.getTextWidth(w)), esp=(AN-anchos.reduce((a,b)=>a+b,0))/(ws.length-1);
+      let xx=X; ws.forEach((w,k)=>{ doc.text(w,xx,yy); xx+=anchos[k]+esp; }); });
+    return y+p.lines.length*p.lh+p.gap; };
+  // Header (first page)
+  let y=TOP;
+  fuente(true,15); doc.text('CONTRATO DE SUBCONTRATISTA',W/2,y,{align:'center'}); y+=6;
+  fuente(false,9); doc.text(limpio(`${o.nombre||''}${o.direccion?' · '+o.direccion:''}`),W/2,y,{align:'center'}); y+=4.5;
+  doc.text('Santo Domingo, '+f(hoy()),W/2,y,{align:'center'}); y+=8;
+  grupos.forEach((g,k)=>{
+    const h=hG(g);
+    if((k===corte)||(y+h>BOT && y>TOP+10)){ doc.addPage(); y=TOP; }
+    g.forEach(p=>{ y=pinta(p,y); }); y+=1.5;
+    if(g.firma){
+      y+=18; const col=[X,W/2+6], wl=W/2-X-12;
+      doc.setLineWidth(0.3); col.forEach(cx=>doc.line(cx,y,cx+wl,y));
+      fuente(true,9); doc.text('EL CONTRATANTE',col[0],y+5); doc.text('EL SUBCONTRATISTA',col[1],y+5);
+      fuente(false,9); doc.text(LG.n,col[0],y+10); doc.text('RNC '+LG.rnc,col[0],y+15);
+      doc.text(limpio(sp.nombre),col[1],y+10); if(sp.documento) doc.text('Cédula '+ced(sp.documento),col[1],y+15);
+    }
+  });
+  // Footer on every page: page number and initials
+  const n=doc.internal.getNumberOfPages();
+  for(let p=1;p<=n;p++){ doc.setPage(p); fuente(false,8); doc.setTextColor(110);
+    if(n>1) doc.text('Iniciales:  __________   __________',X,H-9);
+    doc.text(`Página ${p} de ${n}`,W-X,H-9,{align:'right'}); doc.setTextColor(0); }
+  if(modo==='ver') return verContrato(OPS,id,limpio(sp.nombre));
+  await descargar(doc.output('blob'),limpio(`Contrato ${sp.nombre} - ${o.nombre||'obra'}`).replace(/[\\/:*?"<>|]/g,'')+'.pdf');
 }
+/* Contract preview inside the app: the same drawing the PDF gets, shown as pages */
+function verContrato(OPS,id,nombre){
+  const e=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const pag=ops=>`<div class="cp-pg">${ops.map(o=>o.line?`<div style="position:absolute;left:${o.line[0]}mm;top:${o.line[1]}mm;width:${o.line[2]-o.line[0]}mm;border-top:.3mm solid #000"></div>`
+    :o.t.map((l,i)=>{ const pos=o.al==='center'?'left:0;width:215.9mm;text-align:center;':o.al==='right'?`right:${215.9-o.x}mm;`:`left:${o.x}mm;`;
+      return `<div style="position:absolute;white-space:pre;font-size:${o.fs}pt;line-height:1;${o.b?'font-weight:700;':''}color:${o.col?'#6e6e6e':'#000'};${pos}top:${o.y+i*o.fs*0.43-o.fs*0.3528*0.8}mm">${e(l)}</div>`; }).join('')).join('')}</div>`;
+  let el=$('#cprev'); if(!el){ el=document.createElement('div'); el.id='cprev'; document.body.appendChild(el); }
+  el.innerHTML=`<div class="cp-top"><button class="btn sm sec" onclick="cerrarContrato()">‹ Back</button><b>Contract · ${e(nombre)}</b><button class="btn sm" style="width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center" onclick="contratoSub('${id}')" aria-label="Share contract">${ic('share',18)}</button></div>
+    <div class="cp-body" onclick="S.cpZoom=!S.cpZoom;ajustarContrato()"><div class="s" style="text-align:center;margin:-4px 0 8px">Tap the page to zoom in or out</div><div class="cp-pages">${OPS.map(pag).join('')}</div></div>`;
+  S.cpZoom=false; el.hidden=false; ajustarContrato();
+}
+function ajustarContrato(){ const el=$('#cprev'); if(!el||el.hidden) return; const k=Math.min(el.clientWidth-24,900)/816*(S.cpZoom?2:1);
+  const pp=el.querySelector('.cp-pages'); pp.style.transform=`scale(${k})`; pp.style.width='816px'; pp.style.height=pp.scrollHeight*k+'px'; pp.style.marginRight=(816*k-816)+'px'; }
+function cerrarContrato(){ const el=$('#cprev'); if(el){ el.hidden=true; el.innerHTML=''; } }
+window.addEventListener('resize',ajustarContrato);
 async function estadoSub(id,est){
   const s=S.subcontratos.find(x=>x.id===id); if(!s||s.estado===est) return;
   const {error}=await sb.from('subcontratos').update({estado:est}).eq('id',id); if(error) return toast('Error: '+error.message);
@@ -2515,7 +2595,7 @@ function formSub(oid,id){
   <div class="row"><div><label>Start</label><input type="date" id="sb_in" value="${s.inicio||''}"></div><div><label>Due date</label><input type="date" id="sb_en" value="${s.entrega||''}"></div></div>
   <label>Work to do</label><textarea id="sb_de" rows="2" placeholder="E.g. paint all interior walls, two coats">${esc(s.descripcion||'')}</textarea>
   <label class="chk"><input type="checkbox" id="sb_mat" ${s.materiales_contratante===false?'':'checked'}> We supply the materials (unchecked: the subcontractor supplies them)</label>
-  <label>Notes (extra conditions for the contract)</label><input id="sb_no" value="${esc(s.notas||'')}">
+  <label>Notes (extra conditions for the contract)</label><textarea id="sb_no" rows="4">${esc(s.notas||'')}</textarea>
   <div class="row" style="margin-top:16px">${id?`<button class="btn bad" onclick="borrarSub('${id}')">Delete</button>`:''}<button class="btn sec" onclick="${id?`verSub('${id}')`:'cerrar()'}">Cancel</button><button class="btn" onclick="guardarSub('${oid}','${id||''}')">Save</button></div>`);
 }
 function subSupCambio(){
@@ -2547,14 +2627,16 @@ async function borrarSub(id){
 }
 function formMulta(id){
   const s=S.subcontratos.find(x=>x.id===id), c=calcSub(s);
-  S.mt={t:0,dias:1,tarde:c.tarde};
+  S.mt={t:0,dias:1,tarde:c.tarde}; S.fotosTmp=[]; S.fotosDir='multas/';
   abrir(`<h2>New fine</h2><div class="s" style="margin-bottom:8px">${esc(supDe(s).nombre)} · it is taken off the next payment</div>
   <div id="mt_box"></div>
   <label>Date</label><input type="date" id="mt_f" value="${hoy()}">
   <label>Note</label><input id="mt_n" placeholder="Optional">
-  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="verSub('${id}')">Cancel</button><button class="btn" style="background:#c94444;color:#fff" id="mt_go" onclick="guardarMulta('${id}')">Save fine</button></div>`);
-  pintarMulta();
+  ${bloqueFotos()}
+  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cancelarMulta('${id}')">Cancel</button><button class="btn" style="background:#c94444;color:#fff" id="mt_go" onclick="guardarMulta('${id}')">Save fine</button></div>`);
+  pintarMulta(); pintarFotos();
 }
+async function cancelarMulta(id){ if(S.fotosTmp?.length) await sb.storage.from(BUCKET).remove(S.fotosTmp); S.fotosTmp=[]; verSub(id); }
 function multaMonto(){ const [,,v,dia]=MULTA_TIPOS[S.mt.t]; return dia?v*S.mt.dias:r2(pf($('#mt_m')?.value||'')); }
 function pintarMulta(){
   const M=S.mt, tp=MULTA_TIPOS[M.t];
@@ -2562,21 +2644,23 @@ function pintarMulta(){
     <span style="width:18px;height:18px;flex:none;border-radius:50%;box-sizing:border-box;border:${i===M.t?'6px solid var(--accd)':'2px solid #c5ccc9'}"></span>
     <span style="flex:1"><b style="font-size:14px">${n}</b><div class="s">${dia?fmt(v)+' per day':'Type the amount'}</div></span></button>`).join('')
   +(tp[3]?`<div class="item" style="background:#fff;border-radius:14px;padding:6px 12px;margin-bottom:4px"><span>Days</span><span style="display:flex;align-items:center;gap:12px"><button class="btn sm sec" style="width:40px" onclick="S.mt.dias=Math.max(1,S.mt.dias-1);pintarMulta()" aria-label="One day less">−</button><b style="min-width:18px;text-align:center">${M.dias}</b><button class="btn sm sec" style="width:40px" onclick="S.mt.dias++;pintarMulta()" aria-label="One day more">+</button></span></div>`
-   :`<label>${tp[0]==='otra'?'Description and amount':'Amount'}</label>${tp[0]==='otra'?'<input id="mt_d" placeholder="What is it for?">':''}<input id="mt_m" class="mny" type="text" inputmode="decimal" oninput="$('#mt_go').textContent=(v=>v?'Save fine · −RD$ '+v.toLocaleString('en-US'):'Save fine')(pf(this.value))">`);
-  const t=multaMonto(); if($('#mt_go')) $('#mt_go').textContent=t?`Save fine · −RD$ ${Number(t).toLocaleString('en-US')}`:'Save fine';
+   :`<label>${tp[0]==='otra'?'Description and amount':'Amount'}</label>${tp[0]==='otra'?'<input id="mt_d" placeholder="What is it for?">':''}<input id="mt_m" class="mny" type="text" inputmode="decimal" oninput="$('#mt_go').textContent=(v=>v?'Save · −RD$ '+v.toLocaleString('en-US'):'Save fine')(pf(this.value))">`);
+  const t=multaMonto(); if($('#mt_go')) $('#mt_go').textContent=t?`Save · −RD$ ${Number(t).toLocaleString('en-US')}`:'Save fine';
 }
 async function guardarMulta(id){
   const s=S.subcontratos.find(x=>x.id===id), [k,n,,dia]=MULTA_TIPOS[S.mt.t], monto=multaMonto();
   if(!monto) return toast('Enter the amount');
   const desc=k==='otra'?($('#mt_d').value.trim()||'Other fine'):dia?`${n} · ${S.mt.dias} ${S.mt.dias===1?'day':'days'}`:n;
-  const multas=[...(Array.isArray(s.multas)?s.multas:[]),{tipo:k,desc,monto,dias:dia?S.mt.dias:null,fecha:$('#mt_f').value||hoy(),nota:$('#mt_n').value.trim()}];
+  const multas=[...(Array.isArray(s.multas)?s.multas:[]),{tipo:k,desc,monto,dias:dia?S.mt.dias:null,fecha:$('#mt_f').value||hoy(),nota:$('#mt_n').value.trim(),fotos:[...(S.fotosTmp||[])]}];
   const {error}=await sb.from('subcontratos').update({multas}).eq('id',id); if(error) return toast('Error: '+error.message);
-  s.multas=multas; S.quiet=1; render(); verSub(id); toast('Fine saved');
+  S.fotosTmp=[]; s.multas=multas; S.quiet=1; render(); verSub(id); toast('Fine saved');
 }
+async function fotosMulta(id,i){ const m=S.subcontratos.find(x=>x.id===id)?.multas?.[i]; if(!m?.fotos?.length) return; const us=await urlsMedia(m.fotos); visor(m.fotos.map((p,k)=>({u:us[k],v:esVideo(p)})),0); }
 async function borrarMulta(id,i){
   const s=S.subcontratos.find(x=>x.id===id), m=s.multas[i]; if(!confirm(`Delete the fine "${m.desc}" (${fmt(m.monto)})?`)) return;
   const multas=s.multas.filter((_,k)=>k!==i);
   const {error}=await sb.from('subcontratos').update({multas}).eq('id',id); if(error) return toast('Error: '+error.message);
+  if(m.fotos?.length) await sb.storage.from(BUCKET).remove(m.fotos);
   s.multas=multas; S.quiet=1; render(); verSub(id);
 }
 function formPagoSub(id){
