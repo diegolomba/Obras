@@ -503,11 +503,11 @@ async function cambiarEmp(v){ S.emp=v; try{localStorage.setItem('cms_emp',v)}cat
 const gId=id=>S.gastos.find(x=>x.id===id)||S.borradores.find(x=>x.id===id);
 const divisionDe=g=>g.division||((g.tipo==='obra'||g.obra_id)?'Constructora':'Distribuidora');
 async function cargar(){
-  const tablas = {obras:'obras',gastos:'gastos',notas:'notas',empleados:'empleados',asistencia:'asistencia',adelantos:'adelantos',pagos:'pagos_nomina',suplidores:'suplidores',partidas:'partidas',tareas:'tareas',presupuestos:'presupuestos',adicionales:'adicionales',cobros:'cobros',presPers:'presupuesto_personal'};
+  const tablas = {obras:'obras',gastos:'gastos',notas:'notas',empleados:'empleados',asistencia:'asistencia',adelantos:'adelantos',pagos:'pagos_nomina',suplidores:'suplidores',partidas:'partidas',tareas:'tareas',presupuestos:'presupuestos',adicionales:'adicionales',cobros:'cobros',presPers:'presupuesto_personal',subcontratos:'subcontratos'};
   const keys = Object.keys(tablas);
   const res = await Promise.all(keys.map(k => sb.from(tablas[k]).select('*').range(0,9999)));
   for(let i=0;i<keys.length;i++){
-    if(res[i].error){ toast('Error loading '+tablas[keys[i]]+': '+res[i].error.message); continue; }
+    if(res[i].error){ if(keys[i]==='subcontratos'){ S.subcontratos=[]; continue; } toast('Error loading '+tablas[keys[i]]+': '+res[i].error.message); continue; }
     S[keys[i]] = res[i].data || [];
   }
   for(const k of ['obras','gastos','notas','empleados','suplidores','partidas']) S[k]=S[k].filter(delaEmp);
@@ -516,7 +516,7 @@ async function cargar(){
   for(const k of ['asistencia','adelantos','pagos']) S[k]=S[k].filter(x=>ide.has(x.empleado_id));
   S.tareas=S.tareas.filter(x=>idn.has(x.nota_id));
   const ido=new Set(S.obras.map(o=>o.id));
-  for(const k of ['presupuestos','adicionales','cobros']) S[k]=S[k].filter(x=>ido.has(x.obra_id));
+  for(const k of ['presupuestos','adicionales','cobros','subcontratos']) S[k]=S[k].filter(x=>ido.has(x.obra_id));
   S.presPers=S.presPers.filter(delaEmp);
   S.adicionales.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   S.cobros.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
@@ -1270,7 +1270,7 @@ function cabT(){
   const c=(k,l)=>`<button class="tc ${v===k?'on':''}" onclick="setTv('${k}')">${l}</button>`;
   return `<div class="tcab">${c('hoy','TDY')}${c('man','TMR')}${c('cal','CAL')}<span class="tsp"></span>
   <span class="tsw" role="group"><button class="${g==='obra'?'on':''}" onclick="setTg('obra')" aria-label="By project">PRJ</button><button class="${g==='emp'?'on':''}" onclick="setTg('emp')" aria-label="By person">PPL</button></span>
-  <button class="tc wa" onclick="formEnviarPlan('${fechaT()}')" aria-label="Send plan on WhatsApp">${ic('wa',24)}</button></div>`;
+  <button class="tc wa" onclick="formEnviarPlan('${fechaT()}')" aria-label="Send itinerary on WhatsApp">${ic('wa',24)}</button></div>`;
 }
 function vHoy(){
   const h=hoy(), m=manana(), pen=pendientes();
@@ -1361,19 +1361,19 @@ function contactoDe(nombre){ const e=S.empleados.find(x=>x.nombre===nombre); if(
 function mensajePlan(enc,f){
   const c=contactoDe(enc), ts=pendientes().filter(t=>t.encargado===enc&&t.fecha_limite===f).sort((a,b)=>String(a.hora_inicio||'99').localeCompare(String(b.hora_inicio||'99')));
   const dia=new Date(f+'T12:00').toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long'});
-  let m=`Hola ${c.nombre}, este es tu plan:`;
+  let m=`Hola ${c.nombre}, este es tu itinerario:`;
   ts.forEach(t=>{
     m+=`\n\n*Proyecto: ${t.obra_id?nomObra(t.obra_id):'General'}*\nFecha: ${dia}${t.hora_inicio?`\nHora: ${fh(t.hora_inicio)}`:''}\nTarea: ${t.texto}`+(t.notas?`\nNotas: ${t.notas}`:'');
     const subs=subsDe(t.id).filter(x=>!x.hecho); if(subs.length) m+=`\nPasos:`+subs.map(x=>`\n- ${x.texto}`).join('');
   });
   const esSup=!S.empleados.some(x=>x.nombre===enc)&&S.suplidores.some(x=>x.nombre===enc);
-  if(esSup) m+='\n\n*Recordatorio:*\n- Hora de llegada: 8:00 a. m.\n- Horario de trabajo: de 8:00 a. m. a 5:00 p. m.\n- Dejar el área de trabajo limpia y recogida al terminar.\n- Si necesitan ayuda de uno de nuestros empleados, favor solicitarla.\n- Hay fundas y sacos disponibles para la basura.';
+  if(esSup) m+='\n\n*Recordatorio:*\n- Horario de trabajo: de 8:00 a. m. a 5:00 p. m.\n- Hora de llegada: 8:00 a. m.\n- El área de trabajo debe ser entregada limpia y organizada al finalizar, todos los días. Hay fundas y sacos disponibles para la basura. Se cobrará una multa de RD$ 1,500 por día si la misma no está en las condiciones indicadas.\n- Si necesitan ayuda de uno de nuestros empleados, favor solicitarla.';
   return m+'\n\nEnvíame fotos y videos y avísame cuando termines, por favor. Gracias.';
 }
 function formEnviarPlan(f){
   const pers=[...new Set(pendientes().filter(t=>t.fecha_limite===f&&t.encargado).map(t=>t.encargado))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
   S.planF=f; S.planP=pers; S.planQ=null; S.planOk={};
-  abrir(`<h2>Send plan</h2><div class="s" style="margin-bottom:8px">${new Date(f+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}. WhatsApp opens with the message ready, one person at a time.</div>
+  abrir(`<h2>Send itinerary</h2><div class="s" style="margin-bottom:8px">${new Date(f+'T12:00').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}. WhatsApp opens with the message ready, one person at a time.</div>
   ${pers.length?`<div id="planL">${listaPlan()}</div>`:'<div class="empty">No tasks with an assigned person on this day.</div>'}
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Close</button>${pers.length?'<button class="btn" id="planGo" onclick="enviarPlan()">Send to selected</button>':''}</div>`);
 }
@@ -2308,7 +2308,204 @@ function vBudgets(){
     <div style="margin-top:10px">
     ${cobrObra(o.id).map(c=>`<div class="item" onclick="formCobro('${o.id}','${c.id}')"><div><div class="t">${fecha(c.fecha)}${c.metodo?' · '+esc(c.metodo):''}</div><div class="s">${esc(c.nota||'')}${c.fotos?.length?' · 📷 '+c.fotos.length:''}</div></div><div class="amt">${fmt(c.monto)}</div></div>`).join('')||'<div class="empty">No payments received yet.</div>'}
     </div>
+  </div>
+  ${seccionSubs(o)}`;
+}
+/* ---------- Subcontractors (ajusteros) per project ---------- */
+const SUB_EST={proceso:['In progress','#fff3c4','#7a5b00'],terminado:['Finished','#e4f2ea','#2e6e53'],recibido:['Received by client','#e0ebf8','#2c4a73']};
+const SUB_COL=['#a9c7ea','#a8d5ba','#f6c9a0','#d7c8ec','#f3b7c4','#bfe3e0'];
+const SUB_TIPO={adelanto:'Advance','80':'80% on completion','20':'20% retention',otro:'Other payment'};
+const SUB_TIPO_ES={adelanto:'Adelanto','80':'Pago 80 %','20':'Pago 20 %',otro:'Pago'};
+const MULTA_TIPOS=[['limpieza','Area not clean',1500,true],['atraso','Delay',2000,true],['horario','Schedule breach',0,false],['otra','Other',0,false]];
+const subsObra=oid=>(S.subcontratos||[]).filter(s=>s.obra_id===oid);
+const supDe=s=>S.suplidores.find(x=>x.id===s?.suplidor_id)||{nombre:'(deleted supplier)'};
+const iniDe=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+function catSugerida(oficio){
+  const n=S.partidas.map(p=>p.nombre), o=String(oficio||'').toLowerCase();
+  const pick=(...ks)=>n.find(x=>ks.some(k=>x.toLowerCase().includes(k)));
+  return (/pint|paint/.test(o)&&pick('paint','pint'))||(/electr/.test(o)&&pick('electr'))||(/plom|plumb/.test(o)&&pick('plumb','plom'))||(/yeso|drywall|termin|finish|ceram|piso|carpint/.test(o)&&pick('finish','termin'))||pick('subcontract','subcontrat')||'';
+}
+function calcSub(s){
+  const P=Number(s.precio)||0, A=Number(s.adelanto)||0;
+  const multas=Array.isArray(s.multas)?s.multas:[], F=r2(sum(multas,m=>m.monto));
+  const pagos=S.gastos.filter(g=>g.subcontrato_id===s.id).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  const pt=t=>r2(sum(pagos.filter(g=>(g.sub_tipo||'otro')===t),g=>g.monto_total));
+  const pagado=r2(sum(pagos,g=>g.monto_total)), resta=Math.max(0,r2(P-F-pagado));
+  const ochenta=Math.max(0,r2(P*0.8-A-F)), veinte=r2(P*0.2);
+  let ahora=0, retenido=0;
+  if(s.estado==='recibido') ahora=resta;
+  else if(s.estado==='terminado'){ ahora=Math.max(0,r2(P*0.8-F-pagado)); retenido=Math.max(0,r2(resta-ahora)); }
+  else ahora=Math.max(0,r2(A-pagado));
+  const tarde=s.estado==='proceso'&&s.entrega&&s.entrega<hoy()?Math.round((new Date(hoy()+'T12:00')-new Date(s.entrega+'T12:00'))/864e5):0;
+  return {P,A,F,multas,pagos,pagado,resta,ochenta,veinte,ahora,retenido,tarde,pAd:pt('adelanto'),p80:pt('80'),p20:pt('20')};
+}
+const chipSub=(txt,bg,fg)=>`<span style="display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap">${txt}</span>`;
+function seccionSubs(o){
+  const ss=subsObra(o.id), cs=ss.map(calcSub);
+  const debe=sum(cs,c=>c.ahora), ret=sum(cs,c=>c.retenido);
+  return `<div class="card"><div class="h"><h2>Subcontractors</h2><button class="btn sm" onclick="formSub('${o.id}')">+ Add</button></div>
+    ${ss.length?`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">
+      <div style="background:#fce3d2;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#8a4a1f">YOU OWE NOW</div><div style="font-size:15px;font-weight:700;color:#5e3012">${fmt(debe)}</div></div>
+      <div style="background:#e0ebf8;border-radius:12px;padding:10px 12px"><div style="font-size:11px;font-weight:700;color:#2c4a73">RETAINED 20%</div><div style="font-size:15px;font-weight:700;color:#1f3a5f">${fmt(ret)}</div></div></div>`:''}
+    ${ss.map((s,i)=>{ const c=cs[i], sp=supDe(s), e=SUB_EST[s.estado]||SUB_EST.proceso;
+      return `<div onclick="verSub('${s.id}')" style="cursor:pointer;border-top:1px solid var(--bd);padding:12px 0">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="width:40px;height:40px;flex:none;border-radius:50%;background:${SUB_COL[i%SUB_COL.length]};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${esc(iniDe(sp.nombre))}</span>
+          <div style="flex:1;min-width:0"><div class="t" style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sp.nombre)}</div><div class="s">${esc(s.oficio||'')}</div></div>
+          ${chipSub(e[0],e[1],e[2])}</div>
+        <div style="height:7px;border-radius:4px;background:#edf0ee;overflow:hidden;display:flex;margin-top:10px"><span style="width:${c.P?Math.min(100,c.pagado/c.P*100):0}%;background:#5aa888"></span><span style="width:${c.P?Math.min(100,c.retenido/c.P*100):0}%;background:#8fa6c8"></span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">
+          <div><div class="s" style="font-size:10px;font-weight:700">CONTRACT</div><b style="font-size:12px;white-space:nowrap">${fmt(c.P)}</b></div>
+          <div><div class="s" style="font-size:10px;font-weight:700">PAID</div><b style="font-size:12px;white-space:nowrap;color:#2e6e53">${fmt(c.pagado)}</b></div>
+          <div><div class="s" style="font-size:10px;font-weight:700">OWED NOW</div><b style="font-size:12px;white-space:nowrap;color:#9a4410">${c.ahora?fmt(c.ahora):'—'}</b></div></div>
+        ${c.F||c.tarde?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${c.F?chipSub('Fines −'+fmt(c.F),'#fbe1e1','#9b2c2c'):''}${c.tarde?chipSub(c.tarde+(c.tarde===1?' day':' days')+' late','#fbe1e1','#9b2c2c'):''}</div>`:''}
+      </div>`; }).join('')||'<div class="empty">No subcontractors in this project yet.</div>'}
   </div>`;
+}
+function verSub(id){
+  const s=(S.subcontratos||[]).find(x=>x.id===id); if(!s) return cerrar();
+  const c=calcSub(s), sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id);
+  const paso=(estado,tit,monto,sub,det)=>{ const col={ok:['#5aa888','#5aa888'],pend:['#e08a3c','#fff'],ret:['#8fa6c8','#fff']}[estado];
+    return `<div style="display:flex;gap:12px"><div style="display:flex;flex-direction:column;align-items:center"><span style="width:24px;height:24px;border-radius:50%;box-sizing:border-box;border:2.5px ${estado==='ret'?'dashed':'solid'} ${col[0]};background:${col[1]};display:flex;align-items:center;justify-content:center;color:#fff">${estado==='ok'?ic('check',12):''}</span><span style="width:2px;flex:1;background:#dde3e0;margin:2px 0"></span></div>
+      <div style="flex:1;padding-bottom:12px;min-width:0"><div class="item" style="padding:0"><b style="font-size:14px">${tit}</b><b style="font-size:14px;white-space:nowrap">${fmt(monto)}</b></div>${det||''}<div class="s" style="margin-top:2px">${sub}</div></div></div>`; };
+  const okAd=c.A>0&&c.pAd>=c.A, ok80=c.p80>0&&c.p80>=c.ochenta, ok20=c.p20>0&&c.p20>=c.veinte;
+  const estados=Object.entries(SUB_EST).map(([k,v])=>`<button onclick="estadoSub('${id}','${k}')" style="flex:1;min-height:38px;border-radius:12px;font-size:12px;font-weight:700;cursor:pointer;${s.estado===k?`border:2px solid ${v[2]};background:${v[1]};color:${v[2]}`:'border:1px solid var(--bd);background:#fff;color:#5b6770'}">${v[0]}</button>`).join('');
+  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><button class="tc-edit" onclick="formSub('${s.obra_id}','${id}')">${IC_EDIT} Edit</button></div>
+  <div class="tcard">
+    <div style="display:flex;align-items:center;gap:12px"><span style="width:48px;height:48px;flex:none;border-radius:50%;background:#a9c7ea;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(iniDe(sp.nombre))}</span>
+      <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre,sp.telefono].filter(Boolean).join(' · '))}</div></div></div>
+    ${c.tarde?`<div style="margin-top:10px">${chipSub(c.tarde+(c.tarde===1?' day':' days')+' late','#fbe1e1','#9b2c2c')}</div>`:''}
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px">
+      <div style="background:#e0ebf8;border-radius:12px;padding:9px 10px;min-width:0"><div style="font-size:10px;font-weight:700;color:#2c4a73">CONTRACT</div><b style="font-size:13px;color:#1f3a5f;white-space:nowrap">${fmtN(c.P)}</b></div>
+      <div style="background:#e4f2ea;border-radius:12px;padding:9px 10px;min-width:0"><div style="font-size:10px;font-weight:700;color:#2e6e53">PAID</div><b style="font-size:13px;color:#1f4d3a;white-space:nowrap">${fmtN(c.pagado)}</b></div>
+      <div style="background:#fce3d2;border-radius:12px;padding:9px 10px;min-width:0"><div style="font-size:10px;font-weight:700;color:#8a4a1f">TO PAY</div><b style="font-size:13px;color:#5e3012;white-space:nowrap">${fmtN(c.resta)}</b></div></div>
+    <div class="item" style="padding:10px 0 0;font-size:13px"><span class="s">${s.inicio?'Start '+fecha(s.inicio):'No start date'}</span><span class="s">${s.entrega?'Due '+fecha(s.entrega):'No due date'}</span></div>
+    <div style="display:flex;gap:6px;margin-top:12px">${estados}</div>
+  </div>
+  <div class="tcard"><div class="tc-hd"><b>Payment plan</b></div>
+    ${paso(okAd?'ok':'pend','Advance',c.A,c.pAd?`Paid ${fmt(c.pAd)}`:'After the first day of work')}
+    ${paso(ok80?'ok':'pend','80% on completion',c.ochenta,c.p80?`Paid ${fmt(c.p80)}`:'When the work is finished',`<div style="background:#f6f7f6;border-radius:10px;padding:7px 10px;margin-top:6px;font-size:12px;color:#3a4146"><div class="item" style="padding:1px 0"><span>80% of contract</span><span>${fmtN(r2(c.P*0.8))}</span></div><div class="item" style="padding:1px 0"><span>− Advance</span><span>${fmtN(c.A)}</span></div><div class="item" style="padding:1px 0;color:#b33a3a;font-weight:600"><span>− Fines</span><span>${fmtN(c.F)}</span></div></div>`)}
+    ${paso(ok20?'ok':'ret','20% retained',c.veinte,c.p20?`Paid ${fmt(c.p20)}`:'Held until the client receives the work')}
+  </div>
+  <div class="tcard"><div class="tc-hd"><b>Fines${c.F?` <em style="color:#b33a3a">· ${fmt(c.F)}</em>`:''}</b><button class="tc-add" style="background:#fbe1e1;color:#9b2c2c;border:0" onclick="formMulta('${id}')">+ Fine</button></div>
+    ${c.multas.map((m,i)=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="borrarMulta('${id}',${i})"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(m.desc||'Fine')}</div><div class="s">${fecha(m.fecha)}${m.nota?' · '+esc(m.nota):''}</div></div><b style="color:#b33a3a;white-space:nowrap">−${fmtN(m.monto)}</b></div>`).join('')||'<div class="s">No fines.</div>'}
+  </div>
+  <div class="tcard"><div class="tc-hd"><b>Payments</b></div>
+    ${c.pagos.map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0" onclick="formGasto('${g.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${SUB_TIPO[g.sub_tipo]||'Payment'}${g.metodo_pago?' · '+esc(g.metodo_pago):''}</div><div class="s">${fecha(g.fecha)}${g.partida?' · '+esc(g.partida):''}${g.ncf?' · NCF '+esc(g.ncf):''}</div></div><b style="color:#2e6e53;white-space:nowrap">${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}
+  </div>
+  <button class="btn full lg" style="background:var(--accd);color:#fff" onclick="formPagoSub('${id}')">Register payment</button>`);
+}
+async function estadoSub(id,est){
+  const s=S.subcontratos.find(x=>x.id===id); if(!s||s.estado===est) return;
+  const {error}=await sb.from('subcontratos').update({estado:est}).eq('id',id); if(error) return toast('Error: '+error.message);
+  s.estado=est; S.quiet=1; render(); verSub(id);
+}
+function formSub(oid,id){
+  const s=(S.subcontratos||[]).find(x=>x.id===id)||{estado:'proceso',inicio:hoy()};
+  const sups=S.suplidores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const cats=S.partidas.map(p=>p.nombre);
+  abrir(`<h2>${id?'Edit':'New'} subcontractor</h2>
+  <label>Subcontractor</label><select id="sb_sup" onchange="subSupCambio()"><option value="">Choose…</option>${sups.map(p=>`<option value="${p.id}" ${s.suplidor_id===p.id?'selected':''}>${esc(p.nombre)}${p.profesion?' · '+esc(p.profesion):''}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
+  <div id="sb_nuevo" hidden><div class="row"><div><label>Name</label><input id="sb_nn"></div><div><label>Cédula</label><input id="sb_nc" inputmode="numeric"></div></div><label>Phone</label><input id="sb_nt" inputmode="tel"></div>
+  <div class="row"><div><label>Trade</label><input id="sb_of" placeholder="Pintura, plomería…" value="${esc(s.oficio||'')}" oninput="subCatSug()"></div>
+    <div><label>Expense category</label><select id="sb_cat"><option value=""></option>${cats.map(n=>`<option ${s.categoria===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
+  <div class="row"><div><label>Contract price</label><input id="sb_pr" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(s.precio)||'')}"></div>
+    <div><label>Advance</label><input id="sb_ad" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(s.adelanto)||'')}"></div></div>
+  <div class="row"><div><label>Start</label><input type="date" id="sb_in" value="${s.inicio||''}"></div><div><label>Due date</label><input type="date" id="sb_en" value="${s.entrega||''}"></div></div>
+  <label>Notes</label><input id="sb_no" value="${esc(s.notas||'')}">
+  <div class="s" style="margin-top:8px">Payments: advance after the first day, up to 80% on completion (minus advance and fines), 20% when the client receives.</div>
+  <div class="row" style="margin-top:16px">${id?`<button class="btn bad" onclick="borrarSub('${id}')">Delete</button>`:''}<button class="btn sec" onclick="${id?`verSub('${id}')`:'cerrar()'}">Cancel</button><button class="btn" onclick="guardarSub('${oid}','${id||''}')">Save</button></div>`);
+}
+function subSupCambio(){
+  const v=$('#sb_sup').value; $('#sb_nuevo').hidden=v!=='__nuevo';
+  const p=S.suplidores.find(x=>x.id===v); if(p?.profesion&&!$('#sb_of').value.trim()){ $('#sb_of').value=p.profesion; subCatSug(); }
+}
+function subCatSug(){ const c=catSugerida($('#sb_of').value); if(c&&!$('#sb_cat').dataset.toc) $('#sb_cat').value=c; }
+async function guardarSub(oid,id){
+  let sup=$('#sb_sup').value;
+  const precio=r2(pf($('#sb_pr').value)); if(!precio) return toast('Enter the contract price');
+  if(!sup) return toast('Choose the subcontractor');
+  const oficio=$('#sb_of').value.trim();
+  if(sup==='__nuevo'){
+    const nombre=$('#sb_nn').value.trim(); if(!nombre) return toast('Enter the name');
+    const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',documento:alnum($('#sb_nc').value),telefono:$('#sb_nt').value.trim(),profesion:oficio,empresa:S.emp,fotos:[]}).select().single();
+    if(error) return toast('Error: '+error.message); sup=data.id; S.suplidores.push(data);
+  }
+  const d={obra_id:oid,suplidor_id:sup,oficio,categoria:$('#sb_cat').value||null,precio,adelanto:r2(pf($('#sb_ad').value)),inicio:$('#sb_in').value||null,entrega:$('#sb_en').value||null,notas:$('#sb_no').value.trim()};
+  const r=id?await sb.from('subcontratos').update(d).eq('id',id).select().single():await sb.from('subcontratos').insert({...d,estado:'proceso',multas:[]}).select().single();
+  if(r.error) return toast(/subcontratos/.test(r.error.message)?'Run the subcontractors SQL in Supabase first':'Error: '+r.error.message);
+  await cargar(); toast('Saved'); verSub(r.data.id);
+}
+async function borrarSub(id){
+  const c=calcSub(S.subcontratos.find(x=>x.id===id));
+  if(!confirm(c.pagos.length?'Delete this subcontractor? Its payments stay in Expenses.':'Delete this subcontractor?')) return;
+  const {error}=await sb.from('subcontratos').delete().eq('id',id); if(error) return toast('Error: '+error.message);
+  cerrar(); await cargar(); toast('Deleted');
+}
+function formMulta(id){
+  const s=S.subcontratos.find(x=>x.id===id), c=calcSub(s);
+  S.mt={t:0,dias:1,tarde:c.tarde};
+  abrir(`<h2>New fine</h2><div class="s" style="margin-bottom:8px">${esc(supDe(s).nombre)} · it is taken off the next payment</div>
+  <div id="mt_box"></div>
+  <label>Date</label><input type="date" id="mt_f" value="${hoy()}">
+  <label>Note</label><input id="mt_n" placeholder="Optional">
+  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="verSub('${id}')">Cancel</button><button class="btn" style="background:#c94444;color:#fff" id="mt_go" onclick="guardarMulta('${id}')">Save fine</button></div>`);
+  pintarMulta();
+}
+function multaMonto(){ const [,,v,dia]=MULTA_TIPOS[S.mt.t]; return dia?v*S.mt.dias:r2(pf($('#mt_m')?.value||'')); }
+function pintarMulta(){
+  const M=S.mt, tp=MULTA_TIPOS[M.t];
+  $('#mt_box').innerHTML=MULTA_TIPOS.map(([k,n,v,dia],i)=>`<button onclick="S.mt.t=${i};${k==='atraso'?'S.mt.dias=Math.max(1,S.mt.tarde||1);':''}pintarMulta()" style="width:100%;min-height:52px;margin-bottom:8px;border-radius:14px;padding:8px 12px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;background:#fff;color:var(--tx);border:2px solid ${i===M.t?'var(--accd)':'var(--bd)'}">
+    <span style="width:18px;height:18px;flex:none;border-radius:50%;box-sizing:border-box;border:${i===M.t?'6px solid var(--accd)':'2px solid #c5ccc9'}"></span>
+    <span style="flex:1"><b style="font-size:14px">${n}</b><div class="s">${dia?fmt(v)+' per day':'Type the amount'}</div></span></button>`).join('')
+  +(tp[3]?`<div class="item" style="background:#fff;border-radius:14px;padding:6px 12px;margin-bottom:4px"><span>Days</span><span style="display:flex;align-items:center;gap:12px"><button class="btn sm sec" style="width:40px" onclick="S.mt.dias=Math.max(1,S.mt.dias-1);pintarMulta()" aria-label="One day less">−</button><b style="min-width:18px;text-align:center">${M.dias}</b><button class="btn sm sec" style="width:40px" onclick="S.mt.dias++;pintarMulta()" aria-label="One day more">+</button></span></div>`
+   :`<label>${tp[0]==='otra'?'Description and amount':'Amount'}</label>${tp[0]==='otra'?'<input id="mt_d" placeholder="What is it for?">':''}<input id="mt_m" class="mny" type="text" inputmode="decimal" oninput="$('#mt_go').textContent=(v=>v?'Save fine · −'+fmt(v):'Save fine')(pf(this.value))">`);
+  const t=multaMonto(); if($('#mt_go')) $('#mt_go').textContent=t?`Save fine · −${fmt(t)}`:'Save fine';
+}
+async function guardarMulta(id){
+  const s=S.subcontratos.find(x=>x.id===id), [k,n,,dia]=MULTA_TIPOS[S.mt.t], monto=multaMonto();
+  if(!monto) return toast('Enter the amount');
+  const desc=k==='otra'?($('#mt_d').value.trim()||'Other fine'):dia?`${n} · ${S.mt.dias} ${S.mt.dias===1?'day':'days'}`:n;
+  const multas=[...(Array.isArray(s.multas)?s.multas:[]),{tipo:k,desc,monto,dias:dia?S.mt.dias:null,fecha:$('#mt_f').value||hoy(),nota:$('#mt_n').value.trim()}];
+  const {error}=await sb.from('subcontratos').update({multas}).eq('id',id); if(error) return toast('Error: '+error.message);
+  s.multas=multas; S.quiet=1; render(); verSub(id); toast('Fine saved');
+}
+async function borrarMulta(id,i){
+  const s=S.subcontratos.find(x=>x.id===id), m=s.multas[i]; if(!confirm(`Delete the fine "${m.desc}" (${fmt(m.monto)})?`)) return;
+  const multas=s.multas.filter((_,k)=>k!==i);
+  const {error}=await sb.from('subcontratos').update({multas}).eq('id',id); if(error) return toast('Error: '+error.message);
+  s.multas=multas; S.quiet=1; render(); verSub(id);
+}
+function formPagoSub(id){
+  const s=S.subcontratos.find(x=>x.id===id), c=calcSub(s);
+  const sug={adelanto:Math.max(0,r2(c.A-c.pAd)),'80':Math.max(0,r2(c.ochenta-c.p80)),'20':Math.max(0,r2(c.veinte-c.p20)),otro:0};
+  const def=s.estado==='recibido'?'20':s.estado==='terminado'?'80':'adelanto';
+  S.ps={sug};
+  const cats=S.partidas.map(p=>p.nombre), cat=s.categoria||catSugerida(s.oficio);
+  S.fotosTmp=[]; S.fotosDir='gastos/';
+  abrir(`<h2>Register payment</h2><div class="s" style="margin-bottom:8px">${esc(supDe(s).nombre)} · ${esc(s.oficio||'')} · it also goes to Expenses</div>
+  <label>Payment</label><select id="ps_t" onchange="$('#ps_m').value=fv(S.ps.sug[this.value]||'')">${Object.entries(SUB_TIPO).map(([k,n])=>`<option value="${k}" ${k===def?'selected':''}>${n}${sug[k]?' · '+fmt(sug[k]):''}</option>`).join('')}</select>
+  <div class="row"><div><label>Amount</label><input id="ps_m" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(sug[def]||'')}"></div><div><label>Date</label><input type="date" id="ps_f" value="${hoy()}"></div></div>
+  <div class="row"><div><label>Category</label><select id="ps_c"><option value=""></option>${cats.map(n=>`<option ${cat===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+    <div><label>Payment Method</label><select id="ps_me"><option value=""></option>${METHODS.map(m=>`<option ${m==='Transfer'?'selected':''}>${m}</option>`).join('')}</select></div></div>
+  <label>NCF (if they give you one)</label><input id="ps_n" autocapitalize="characters">
+  ${bloqueFotos()}
+  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="verSub('${id}')">Cancel</button><button class="btn" onclick="guardarPagoSub('${id}')">Save payment</button></div>`);
+  pintarFotos();
+}
+async function guardarPagoSub(id){
+  const s=S.subcontratos.find(x=>x.id===id), sp=supDe(s), o=S.obras.find(x=>x.id===s.obra_id);
+  const monto=r2(pf($('#ps_m').value)); if(!monto) return toast('Enter the amount');
+  const t=$('#ps_t').value, cat=$('#ps_c').value;
+  if(!cat) return toast('Choose the category');
+  const {error}=await sb.from('gastos').insert({fecha:$('#ps_f').value||hoy(),tipo:'obra',obra_id:s.obra_id,
+    descripcion:[SUB_TIPO_ES[t],s.oficio,o?.nombre].filter(Boolean).join(', ').slice(0,60),
+    suplidor:sp.nombre,suplidor_id:sp.id||null,rnc:alnum(sp.documento),ncf:alnum($('#ps_n').value),partida:cat,metodo_pago:$('#ps_me').value,
+    monto_sin_itbis:monto,itbis:0,propina:0,monto_total:monto,fotos:S.fotosTmp,empresa:S.emp,division:S.emp==='diagus'?'Constructora':null,
+    subcontrato_id:id,sub_tipo:t});
+  if(error) return toast(/subcontrato_id|sub_tipo/.test(error.message)?'Run the subcontractors SQL in Supabase first':'Error: '+error.message);
+  if(cat&&cat!==s.categoria&&!s.categoria){ await sb.from('subcontratos').update({categoria:cat}).eq('id',id); }
+  await cargar(); toast('Payment saved'); verSub(id);
 }
 function bloqueB(key,tag,nom,precio,costo,editar,sub,orig,costos){
   const gan=precio-costo, abierto=S.bAbierto===key, det=costos&&typeof costos==='object'?Object.entries(costos).filter(([,v])=>Number(v)>0).sort((x,y)=>x[0].localeCompare(y[0])):[];
@@ -2443,9 +2640,19 @@ function dsGastos(gs, fotosMap, modo){
       if(fotosMap) r.push((fotosMap[g.id]||[]).join(', ')); return r; }),
     num:[8,9,10,11,12,13,14], sum:[8,9,10,11,12,13,14], pdf:[0,4,2,3,7,6,8,9,13,14], gastos:gs};
 }
+function dsAjusteros(gs,t){
+  gs=gs.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  return {t, h:['Fecha','Ajustero','Cédula / RNC','Proyecto','Concepto','Categoría','NCF','Monto'],
+    rows:gs.map(g=>[fecha(g.fecha),g.suplidor||'',g.rnc||'',nomObra(g.obra_id)||'',g.descripcion||'',g.partida||'',g.ncf||'',r2(g.monto_total)]),
+    num:[7], sum:[7], gastos:gs};
+}
 function dsGastosDiv(gs,fotosMap,modo){
-  if(S.emp!=='diagus') return [dsGastos(gs,fotosMap,modo)];
-  const r=['Constructora','Distribuidora'].map(dv=>{ const ds=dsGastos(gs.filter(g=>divisionDe(g)===dv),fotosMap,modo); ds.t=dv; return ds; }).filter(ds=>ds.rows.length);
+  const aj=gs.filter(g=>g.subcontrato_id), resto=gs.filter(g=>!g.subcontrato_id);
+  if(S.emp!=='diagus'){ const r=[]; if(resto.length||!aj.length) r.push(dsGastos(resto,fotosMap,modo)); if(aj.length) r.push(dsAjusteros(aj,'Ajusteros')); return r; }
+  const r=[];
+  const c=dsGastos(resto.filter(g=>divisionDe(g)==='Constructora'),fotosMap,modo); c.t='Constructora'; if(c.rows.length) r.push(c);
+  if(aj.length) r.push(dsAjusteros(aj,'Ajusteros - Constructora'));
+  const d=dsGastos(resto.filter(g=>divisionDe(g)==='Distribuidora'),fotosMap,modo); d.t='Distribuidora'; if(d.rows.length) r.push(d);
   return r.length?r:[dsGastos(gs,fotosMap,modo)];
 }
 function dsResumen(d1,d2){
