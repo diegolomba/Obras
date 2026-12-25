@@ -356,7 +356,8 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #firmaP canvas{display:block;width:100%;height:auto;background:#fff;border:1.5px dashed #c5ccc9;border-radius:14px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #firmaP canvas.ok{border:1.5px solid var(--accd)}
 #firmaP .btn:disabled{opacity:.6}
-.toast{z-index:70}
+.toast{z-index:70;left:0;right:0;margin:0 auto;width:fit-content;transform:none}
+.dlg{z-index:65}
 .gp-fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .gp-fotos button{border:0;padding:0;background:#eef1ef;border-radius:14px;overflow:hidden;cursor:pointer;min-height:120px;position:relative}
 .gp-fotos button:first-child{grid-column:1/-1;min-height:220px}
@@ -2765,11 +2766,10 @@ async function contratoSub(id,modo,FX){
       doc.text(limpio(sp.nombre),col[1],y+10); if(sp.documento) doc.text('Cédula '+ced(sp.documento),col[1],y+15);
     }
   });
-  // Signed contracts carry the ID photo on a last page
-  if(iCed.length){ doc.addPage(); y=TOP; fuente(true,12); doc.text('ANEXO: DOCUMENTO DE IDENTIDAD',W/2,y,{align:'center'}); y+=6;
+  // Signed contracts carry the ID photos at the end, two per page
+  for(let q=0;q<iCed.length;q+=2){ doc.addPage(); y=TOP; fuente(true,12); doc.text('ANEXO: DOCUMENTO DE IDENTIDAD',W/2,y,{align:'center'}); y+=6;
     fuente(false,9); doc.text(limpio(sp.nombre)+(sp.documento?' · Cédula '+ced(sp.documento):''),W/2,y,{align:'center'}); y+=8;
-    const hm=(BOT-y-6*(iCed.length-1))/iCed.length;
-    iCed.forEach(im=>{ const k=Math.min(130/im.w,Math.min(hm,105)/im.h), w=im.w*k, h=im.h*k; doc.addImage(im.d,'JPEG',(W-w)/2,y,w,h,undefined,'FAST'); y+=h+6; }); }
+    iCed.slice(q,q+2).forEach(im=>{ const k=Math.min(130/im.w,105/im.h), w=im.w*k, h=im.h*k; doc.addImage(im.d,'JPEG',(W-w)/2,y,w,h,undefined,'FAST'); y+=h+6; }); }
   // Footer on every page: page number and initials
   const n=doc.internal.getNumberOfPages();
   for(let p=1;p<=n;p++){ doc.setPage(p); fuente(false,8); doc.setTextColor(110);
@@ -2809,14 +2809,14 @@ function iniciarFirma(id){
 }
 function formFirma(id){
   const s=S.subcontratos.find(x=>x.id===id), sp=supDe(s); if(!s||S.fm?.id!==id) return;
-  S.fm.ced=[...(sp.fotos_id||[])].slice(-2); S.fm.pads={};
+  S.fm.ced=[...(sp.fotos_id||[])]; S.fm.pads={};
   let el=$('#firmaP'); if(!el){ el=document.createElement('div'); el.id='firmaP'; document.body.appendChild(el);
     ['touchstart','touchmove','touchend'].forEach(k=>el.addEventListener(k,e=>e.stopPropagation(),{passive:true})); }
   const D=S.fm.datos, pad=(k,t,txt)=>`<div class="tcard"><div class="tc-hd"><b>${t}</b><button class="tc-edit" onclick="S.fm.pads.${k}.limpiar()">Clear</button></div><div class="s" style="margin:-4px 0 10px">${txt}</div><canvas id="fp_${k}" aria-label="${t}"></canvas></div>`;
   el.innerHTML=`<div class="fp-top"><button class="btn sm sec" onclick="cerrarFirma()">‹ Back</button><b style="font-size:14px">Sign contract</b><span style="width:64px"></span></div>
   <div class="fp-body">
-    <div class="tcard"><div class="tc-hd"><b>ID photo (cédula / passport)</b></div><div id="fp_ced" class="fotos"></div>
-      <label class="addfoto">${ic('idcard',20)} Add ID photo<input type="file" accept="image/*" multiple hidden onchange="cedulaFirma(this)"></label> <span class="s" id="fp_st"></span></div>
+    <div class="tcard"><div class="tc-hd"><b>ID photos (cédula / passport) <em>· optional</em></b></div><div id="fp_ced" class="fotos"></div>
+      <label class="addfoto">${ic('idcard',20)} <span id="fp_add">Add ID photo</span><input type="file" accept="image/*" multiple hidden onchange="cedulaFirma(this)"></label> <span class="s" id="fp_st"></span></div>
     ${pad('sub','Subcontractor signature',`Yo, ${esc(D.sp.nombre)}, leí este contrato y estoy de acuerdo con todo lo que dice.`)}
     ${pad('con','Our signature',`Por ${esc(D.lg.n)}`)}
     <button class="btn full lg" id="fp_go" style="background:var(--accd);color:#fff" onclick="guardarFirma()">Save signed contract</button>
@@ -2826,7 +2826,8 @@ function formFirma(id){
 function cerrarFirma(){ const el=$('#firmaP'); if(el){ el.hidden=true; el.innerHTML=''; } }
 async function pintarCedFirma(){
   const L=S.fm.ced, us=await urlsMedia(L), box=$('#fp_ced'); if(!box) return;
-  box.innerHTML=L.length?L.map((p,i)=>`<div class="foto"><img src="${us[i]}" alt="ID"><button onclick="S.fm.ced.splice(${i},1);pintarCedFirma()" aria-label="Remove">✕</button></div>`).join(''):'<div class="s">No ID photo yet.</div>';
+  box.innerHTML=L.length?L.map((p,i)=>`<div class="foto"><img src="${us[i]}" alt="ID"><button onclick="S.fm.ced.splice(${i},1);pintarCedFirma()" aria-label="Remove">✕</button></div>`).join(''):'<div class="s">No ID photos yet. You can add several, front and back.</div>';
+  $('#fp_add').textContent=L.length?'Add another photo':'Add ID photo';
 }
 async function cedulaFirma(input){
   const files=[...input.files]; input.value=''; const fm=S.fm, s=S.subcontratos.find(x=>x.id===fm.id), sp=supDe(s), msg=x=>{ const el=$('#fp_st'); if(el) el.textContent=x; };
@@ -2853,9 +2854,9 @@ function lienzo(c){
 }
 async function guardarFirma(){
   const fm=S.fm, s=S.subcontratos.find(x=>x.id===fm?.id), go=$('#fp_go'); if(!s||go.disabled) return;
-  if(!fm.ced.length) return toast('Add the ID photo first');
   if(!fm.pads.sub.hay()) return toast('The subcontractor has not signed');
   if(!fm.pads.con.hay()) return toast('Our signature is missing');
+  if(!fm.ced.length&&await preguntar('There is no ID photo. Save the contract without it?','Save','Add photo')!==true){ $('#firmaP .fp-body').scrollTop=0; return; }
   go.disabled=true; go.textContent='Saving…';
   let pdf=null;
   try{
