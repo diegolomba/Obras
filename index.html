@@ -515,7 +515,7 @@ const S = {
   obras:[], gastos:[], borradores:[], notas:[], empleados:[], asistencia:[], adelantos:[], pagos:[], suplidores:[], partidas:[], tareas:[], presupuestos:[], adicionales:[], cobros:[], presPers:[], bobra:null, hv:'company', cat:'proyecto', catPer:'mes',
   tab:'inicio', sub:'asistencia', db:'suplidores', listo:false,
   f:{tipo:'',obra:'',partida:'',desde:'',hasta:'',q:''},
-  fn:'todas', qs:'', calMes:hoy().slice(0,7), nd:sumaDias(hoy(),-6), nh:hoy(),
+  fn:'todas', qs:'', calMes:hoy().slice(0,7), sem:'',
   fotosTmp:[], fotosDir:'', diaTmp:{}, diaF:''
 };
 
@@ -1112,7 +1112,10 @@ async function borrarGasto(id){
 
 /* ---------- Payroll: attendance and payments ---------- */
 const estadoDe = a => !a ? '' : ((!a.estado||a.estado==='presente') && !a.presente) ? 'ausente' : (a.estado||'presente');
-const factorDia = a => { const e=estadoDe(a); return (e==='presente'||e==='tardanza')?1 : e==='parcial'?0.5 : e==='excusa'?(a.excusa_pagada?1:0) : 0; };
+/* Weekly salary = Monday to Friday plus half a Saturday (5.5 days): Saturday never pays more than half a day */
+const sabMedio = (e,f) => e?.tipo_sueldo==='semanal' && new Date(f+'T12:00:00').getDay()===6;
+const factorDia = a => { const e=estadoDe(a), v=(e==='presente'||e==='tardanza')?1 : e==='parcial'?0.5 : e==='excusa'?(a.excusa_pagada?1:0) : 0;
+  return v>0.5 && sabMedio(S.empleados.find(x=>x.id===a.empleado_id),a.fecha) ? 0.5 : v; };
 const fue = a => ['presente','tardanza','parcial'].includes(estadoDe(a));
 /* Attendance per project: the day splits in equal parts among the projects marked */
 const GEN='general', nomOb=o=>o===GEN?'General':nomObra(o), colOb=o=>o===GEN?'#d4d4d8':colorObra(o);
@@ -1148,7 +1151,7 @@ function vAsistencia(){
   for(let i=0;i<off;i++) cel+='<div class="d vac"></div>';
   for(let d=1;d<=nd;d++){
     const f=`${S.calMes}-${String(d).padStart(2,'0')}`;
-    const regs=S.asistencia.filter(a=>a.fecha===f), n=regs.filter(fue).length;
+    const regs=S.asistencia.filter(a=>a.fecha===f&&enNom(S.empleados.find(e=>e.id===a.empleado_id))), n=regs.filter(fue).length;
     const est=regs.map(estadoDe), np=est.filter(x=>x==='presente').length;
     const cls=!regs.length?'':est.includes('ausente')?'red':(act&&np>=act&&np===regs.length)?'full':'part';
     cel+=`<div class="d ${cls} ${f===hoy()?'hoy':''}" onclick="abrirDia('${f}')"><span>${d}</span><span class="c">${regs.length?n+'/'+act:''}</span></div>`;
@@ -1196,7 +1199,7 @@ function filaDia(e){
 function filaObras(e,t){
   const lista=[{id:GEN,nombre:'General'},...S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id))];
   if(!lista.length) return '<div class="s" style="margin-top:6px">Add projects in Database to assign them.</div>';
-  const n=t.ob.length, f=(t.estado==='parcial'?0.5:1)/(n||1);
+  const n=t.ob.length, f=(t.estado==='parcial'||sabMedio(e,S.diaF)?0.5:1)/(n||1);
   const prev=n ? t.ob.map(o=>fracTxt(f)+' '+esc(nomOb(o))).join(' · ')+' · '+fmt(tarifaDiaria(e)*f)+(n>1?' each':'') : 'Tap the project(s) where he worked';
   return `<div class="s" style="margin-top:8px">Project</div>
   <div class="chips">${lista.map(o=>`<button class="${t.ob.includes(o.id)?'on':''}" onclick="togObraDia('${e.id}','${o.id}')"><i class="dt" style="background:${colOb(o.id)}"></i>${esc(o.nombre)}</button>`).join('')}</div>
@@ -1223,46 +1226,65 @@ async function guardarDia(){
   }
   if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'});
     if(error) return toast(/obras/.test(error.message)?'Run the attendance-projects SQL in Supabase first':'Error: '+error.message); }
-  if(dels.length){ const {error}=await sb.from('asistencia').delete().in('id',dels); if(error) return toast('Error: '+error.message); }
+  if(dels.length){ const {data,error}=await sb.from('asistencia').delete().in('id',dels).select('id'); if(error) return toast('Error: '+error.message);
+    if((data||[]).length<dels.length){ cerrar(); await cargar(); return toast('Some attendance could not be deleted'); } }
   cerrar(); await cargar(); toast('Attendance saved');
 }
 
+/* Payments: weekly and daily staff by week (Monday to Saturday), biweekly and monthly staff by half month */
+const lunesDe = f => sumaDias(f,-((new Date(f+'T12:00:00').getDay()+6)%7));
+const fcorta = f => new Date(f+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const rangoTxt = (a,b) => fcorta(a)+' – '+(a.slice(0,7)===b.slice(0,7)?String(Number(b.slice(8))):fcorta(b));
+const semSel = () => S.sem||lunesDe(hoy());
+function quincenaDe(f){ const [y,m,d]=f.split('-').map(Number); return d<=15?[f.slice(0,8)+'01',f.slice(0,8)+'15']:[f.slice(0,8)+'16',ymd(new Date(y,m,0))]; }
+function moverSem(k){ const n=sumaDias(semSel(),7*k); if(n>lunesDe(hoy())) return; S.sem=n; S.quiet=1; render(); }
+function diasComunes(p,a,b){ const d=p.desde>a?p.desde:a, h=p.hasta<b?p.hasta:b; return p.desde&&p.hasta&&h>=d?Math.round((new Date(h+'T12:00:00')-new Date(d+'T12:00:00'))/864e5)+1:0; }
 function calcNomina(){
+  const lun=semSel(), sab=sumaDias(lun,5), q=quincenaDe(sab);
   return S.empleados.filter(enNom).map(e=>{
-    const as=S.asistencia.filter(a=>a.empleado_id===e.id&&a.fecha>=S.nd&&a.fecha<=S.nh);
+    const semanal=!['quincenal','mensual'].includes(e.tipo_sueldo), [desde,hasta]=semanal?[lun,sab]:q;
+    /* Work on a Sunday is paid with the week that starts the next day */
+    const ini=semanal?sumaDias(lun,-1):desde;
+    const as=S.asistencia.filter(a=>a.empleado_id===e.id&&a.fecha>=ini&&a.fecha<=hasta);
     const he=sum(as.filter(a=>['presente','tardanza'].includes(estadoDe(a))),a=>a.horas_extra), td=tarifaDiaria(e);
     const ad=pendAdel(e.id);
-    const ya=S.pagos.find(p=>p.empleado_id===e.id&&p.desde===S.nd&&p.hasta===S.nh);
+    /* Older payments could have other dates: they count as this period when they cover enough of it */
+    const ya=S.pagos.find(p=>p.empleado_id===e.id&&diasComunes(p,desde,hasta)>=(semanal?3:6));
+    const base={e,semanal,desde,hasta,he,td,ad,ya};
     if(e.tipo_sueldo==='mensual'){
       const faltas=sum(as,a=>1-factorDia(a));
       const bruto=r2(Math.max(0,(Number(e.sueldo)||0)/2 - faltas*td) + he*(td/8)*1.35);
-      return {e,mensual:true,faltas,dias:null,he,td,bruto,ad,neto:r2(bruto-ad),ya};
+      return {...base,mensual:true,faltas,dias:null,bruto,neto:r2(bruto-ad)};
     }
     const dias=sum(as,factorDia);
-    const bruto=r2(dias*td + he*(td/8)*1.35);
-    return {e,dias,he,td,bruto,ad,neto:r2(bruto-ad),ya};
+    /* A full week pays the exact salary (the daily rate is rounded) */
+    const bruto=r2((e.tipo_sueldo==='semanal'?dias*(Number(e.sueldo)||0)/DIAS_PERIODO.semanal:dias*td) + he*(td/8)*1.35);
+    return {...base,dias,bruto,neto:r2(bruto-ad)};
   }).filter(x=>x.dias>0||x.ya||(x.mensual&&x.e.activo));
 }
-function vPagos(){
-  const filas=calcNomina(), pend=filas.filter(f=>!f.ya);
-  const hist=S.pagos.slice(0,40);
-  return `<div class="card"><div class="row">
-    <div><label>From</label><input type="date" value="${S.nd}" onchange="S.nd=this.value;render()"></div>
-    <div><label>To</label><input type="date" value="${S.nh}" onchange="S.nh=this.value;render()"></div></div>
-    <div class="s" style="margin-top:6px">Based on attendance: partial = half day, excused depends on whether it is paid. Overtime at +35%. Monthly employees get half their salary per payment, minus absences (salary ÷ 23.83 per day).</div></div>
-  <div class="stats"><div class="stat"><span>To pay</span><b>${fmt(sum(pend,f=>f.neto))}</b></div><div class="stat"><span>Employees</span><b>${pend.length}</b></div></div>
-  ${filas.map(f=>`<div class="card">
+function tarjPago(f){
+  return `<div class="card">
     <div class="item"><div><div class="t">${esc(f.e.nombre)}</div><div class="s">${f.mensual?`Half month ${fmt((Number(f.e.sueldo)||0)/2)}${f.faltas?` − ${f.faltas} absence days × ${fmt(f.td)}`:''}`:`${f.dias} days × ${fmt(f.td)}`}${f.he?` + ${f.he} h overtime`:''}</div>
       ${!f.ya&&f.ad?`<div class="s neg">Advances to deduct: ${fmt(f.ad)}</div>`:''}</div>
-      <div class="amt">${fmt(f.ya?f.ya.neto:f.neto)}${(f.ya?f.ya.descuentos:f.ad)?`<div class="s">before advances ${fmt(f.ya?f.ya.bruto:f.bruto)}</div>`:''}</div></div>
-    <div style="margin-top:8px;text-align:right">${f.ya?'<span class="tag d">Paid</span>':`<button class="btn sm" onclick="pagar('${f.e.id}')">Record payment</button>`}</div>
-  </div>`).join('') || '<div class="empty">No days worked in this period.</div>'}
+      <div class="amt">${fmt(f.ya?f.ya.neto:f.neto)}${(f.ya?Number(f.ya.descuentos):f.ad)?`<div class="s">before advances ${fmt(f.ya?f.ya.bruto:f.bruto)}</div>`:''}</div></div>
+    <div style="margin-top:8px;display:flex;justify-content:flex-end;align-items:center;gap:8px">${f.ya?`<span class="tag d">Paid</span><button class="btn sm sec" style="display:inline-flex;align-items:center;gap:6px" onclick="verPago('${f.ya.id}')">${ic('camera',16)} ${f.ya.fotos?.length?'Receipt ('+f.ya.fotos.length+')':'Add receipt'}</button>`:`<button class="btn sm" onclick="pagar('${f.e.id}')">Record payment</button>`}</div>
+  </div>`;
+}
+function vPagos(){
+  const filas=calcNomina(), sems=filas.filter(f=>f.semanal), quin=filas.filter(f=>!f.semanal), pend=sems.filter(f=>!f.ya);
+  const lun=semSel(), sab=sumaDias(lun,5), q=quincenaDe(sab), act=lunesDe(hoy()), hist=S.pagos.slice(0,40);
+  return `<div class="card"><div class="h" style="margin:0"><button class="btn sm sec" aria-label="Previous week" onclick="moverSem(-1)">‹</button>
+      <div style="text-align:center"><h2 style="margin:0">${rangoTxt(lun,sab)}</h2><div class="s">${lun===act?'This week':lun===sumaDias(act,-7)?'Last week':'Week of '+lun.slice(0,4)}</div></div>
+      <button class="btn sm sec" aria-label="Next week" onclick="moverSem(1)" ${lun>=act?'disabled style="opacity:.35"':''}>›</button></div></div>
+  <div class="stats"><div class="stat"><span>To pay</span><b>${fmt(sum(pend,f=>f.neto))}</b></div><div class="stat"><span>Employees</span><b>${pend.length}</b></div></div>
+  ${sems.map(tarjPago).join('') || '<div class="empty">No days worked in this week.</div>'}
   ${pend.length>1?`<button class="btn full" onclick="pagarTodos()">Record payment for all</button>`:''}
+  ${quin.length?`<div class="h" style="margin:16px 4px 8px"><h2>Half month · ${rangoTxt(...q)}</h2></div>${quin.map(tarjPago).join('')}`:''}
   <div class="card" style="margin-top:12px"><div class="h"><h2>Recorded payments</h2></div>
-  ${hist.length?`<table><tr><th>Date</th><th>Employee</th><th class="n">Paid</th></tr>${hist.map(p=>`<tr><td>${fecha(p.fecha_pago)}</td><td>${esc(nomEmp(p.empleado_id))}</td><td class="n">${fmtA(p.neto)}</td></tr>`).join('')}</table>`:'<div class="empty">No payments yet.</div>'}</div>`;
+  ${hist.length?`<div class="s" style="margin-bottom:6px">Tap a payment to add or see its receipt.</div><table><tr><th>Date</th><th>Employee</th><th class="n">Paid</th></tr>${hist.map(p=>`<tr onclick="verPago('${p.id}')" style="cursor:pointer"><td>${fecha(p.fecha_pago)}</td><td>${esc(nomEmp(p.empleado_id))}${p.fotos?.length?` <span style="color:var(--accd);vertical-align:-3px">${ic('camera',14)}</span>`:''}</td><td class="n">${fmtA(p.neto)}</td></tr>`).join('')}</table>`:'<div class="empty">No payments yet.</div>'}</div>`;
 }
 async function pagarUno(f){
-  const {error}=await sb.from('pagos_nomina').insert({empleado_id:f.e.id,obra_id:null,desde:S.nd,hasta:S.nh,dias_trabajados:f.dias,bruto:f.bruto,descuentos:f.ad,neto:f.neto,fecha_pago:hoy()});
+  const {error}=await sb.from('pagos_nomina').insert({empleado_id:f.e.id,obra_id:null,desde:f.desde,hasta:f.hasta,dias_trabajados:f.dias,bruto:f.bruto,descuentos:f.ad,neto:f.neto,fecha_pago:hoy()});
   if(error){ toast('Error: '+error.message); return false; }
   if(f.ad) await sb.from('adelantos').update({descontado:true}).eq('empleado_id',f.e.id).eq('descontado',false);
   return true;
@@ -1273,10 +1295,28 @@ async function pagar(eid){
   if(await pagarUno(f)){ await cargar(); toast('Payment recorded'); }
 }
 async function pagarTodos(){
-  const pend=calcNomina().filter(f=>!f.ya);
+  const pend=calcNomina().filter(f=>f.semanal&&!f.ya);
   if(!confirm(`Record ${pend.length} payments totaling ${fmt(sum(pend,f=>f.neto))}?`)) return;
-  for(const f of pend) await pagarUno(f);
-  await cargar(); toast('Payments recorded');
+  let ok=0; for(const f of pend) if(await pagarUno(f)) ok++;
+  await cargar(); toast(ok===pend.length?'Payments recorded':`${ok} of ${pend.length} payments recorded`);
+}
+/* A recorded payment, with the photo of the transfer receipt */
+function verPago(id){
+  const p=S.pagos.find(x=>x.id===id); if(!p) return;
+  S.fotosTmp=[...(p.fotos||[])]; S.fotosDir='nomina/';
+  const d=(k,v)=>`<div class="pf-d"><span>${k}</span><b>${v}</b></div>`;
+  abrir(`<h2>${esc(nomEmp(p.empleado_id))}</h2>
+  <div class="card">${d('Paid',fmt(p.neto))}${d('Payment date',fecha(p.fecha_pago))}${d('Period',fecha(p.desde)+' – '+fecha(p.hasta))}${p.dias_trabajados?d('Days',Number(p.dias_trabajados)):''}${Number(p.descuentos)?d('Advances deducted',fmt(p.descuentos)):''}</div>
+  ${bloqueFotos().replace('<label>Photos</label>','<label>Transfer receipt</label>')}
+  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarPago('${id}')">Save</button></div>`);
+  pintarFotos();
+}
+async function guardarPago(id){
+  const fotos=[...S.fotosTmp], viejas=S.pagos.find(x=>x.id===id)?.fotos;
+  const {error}=await sb.from('pagos_nomina').update({fotos}).eq('id',id);
+  if(error) return toast(/fotos/.test(error.message)?'Run the payment-receipt SQL in Supabase first':'Error: '+error.message,5000);
+  await limpiarFotos(viejas,fotos);
+  cerrar(); await cargar(); toast('Saved');
 }
 
 /* ---------- TTD (Things To Do) ---------- */
@@ -2417,14 +2457,17 @@ async function partidasSugeridas(){
 }
 
 /* ---------- Budgets ---------- */
+/* Labor from attendance: each day marked in a project adds its cost to that project's budget */
+const catLabor=()=>S.partidas.map(p=>p.nombre).find(n=>/^labou?r$|mano de obra/i.test(n.trim()))||'Labor';
+const laborObra=id=>r2(sum(costoPorObra(S.asistencia).filter(c=>c.obra===id),c=>c.monto));
 const presObra=id=>S.presupuestos.filter(p=>p.obra_id===id);
 const adicObra=id=>S.adicionales.filter(a=>a.obra_id===id);
 const cobrObra=id=>S.cobros.filter(c=>c.obra_id===id);
 const adPrecio=a=>a.precio_cliente!=null?Number(a.precio_cliente)||0:Number(a.monto)||0;
 function resObra(o){
   const base=sum(presObra(o.id),p=>p.monto), adic=sum(adicObra(o.id),a=>a.monto), adicP=sum(adicObra(o.id),adPrecio);
-  const total=r2(base+adic), gast=gastoObra(o.id), cob=sum(cobrObra(o.id),c=>c.monto);
-  return {base,adic,adicP,total,gast,cob,pct:total>0?gast/total*100:(gast>0?101:0)};
+  const total=r2(base+adic), lab=laborObra(o.id), gast=r2(gastoObra(o.id)+lab), cob=sum(cobrObra(o.id),c=>c.monto);
+  return {lab,base,adic,adicP,total,gast,cob,pct:total>0?gast/total*100:(gast>0?101:0)};
 }
 const colorPct=p=>p>100?'#c96b6b':p>=80?'#b88a1e':'#4a9d86';
 const gradPct=p=>p>100?'linear-gradient(90deg,#ffd6d6,#f2a0a0)':p>=80?'linear-gradient(90deg,#fff3c4,#f7d774)':'linear-gradient(90deg,#c9f0e0,#8fd4bb)';
@@ -2487,9 +2530,10 @@ function vBudgets(){
   const gs=S.gastos.filter(g=>g.obra_id===o.id);
   const gp={}; let sinCat=0;
   for(const g of gs){ if(g.partida) gp[g.partida]=(gp[g.partida]||0)+Number(g.monto_total||0); else sinCat+=Number(g.monto_total||0); }
+  const cLab=catLabor(); if(r.lab>0) gp[cLab]=(gp[cLab]||0)+r.lab;
   const names=[...new Set([...Object.keys(pres),...Object.keys(gp)])].sort((a,b)=>a.localeCompare(b));
   const filaCat=(n,g,b)=>{ const p=b>0?g/b*100:(g>0?101:0);
-    return `<div style="margin-bottom:12px"><div class="item" style="padding:0"><div class="t" style="font-size:14px">${esc(n)}</div><div class="s">${b>0?fmt(g)+' / '+fmt(b):fmt(g)+(g>0?' · no budget':'')}</div></div>${barra(p,null,6)}${b>0?`<div class="s" style="margin-top:3px">${b-g>=0?'Available '+fmt(b-g):'Over by '+fmt(g-b)}</div>`:''}</div>`; };
+    return `<div style="margin-bottom:12px"><div class="item" style="padding:0"><div class="t" style="font-size:14px">${esc(n)}</div><div class="s">${b>0?fmt(g)+' / '+fmt(b):fmt(g)+(g>0?' · no budget':'')}</div></div>${barra(p,null,6)}${b>0?`<div class="s" style="margin-top:3px">${b-g>=0?'Available '+fmt(b-g):'Over by '+fmt(g-b)}</div>`:''}${n===cLab&&r.lab>0?`<div class="s" style="margin-top:3px">${fmt(r.lab)} from attendance</div>`:''}</div>`; };
   const cli=Number(o.precio_cliente)||0, contrato=cli>0?cli+r.adicP:r.total, cobPct=contrato>0?r.cob/contrato*100:0;
   const ganE=contrato-r.total, ganH=r.cob-r.gast, mg=contrato>0?Math.round(ganE/contrato*100):0;
   const TONOS={r:['#fbe3e3','#9b3b3b','#7f2c2c'],a:['#fbf1cc','#7a5a0d','#5f4508'],v:['#e6f4ec','#2e6e53','#1f5e3a'],z:['#e0ebf8','#2c4a73','#1f3a5f']};
@@ -3020,7 +3064,7 @@ function bloqueB(key,tag,nom,precio,costo,editar,sub,orig,costos){
 function pbTot(){ $('#pb_tot').textContent=fmt(S.pbNames.reduce((t,_,i)=>t+(parseFloat($('#pb_'+i).value)||0),0)); }
 function formPresupuesto(oid){
   const o=S.obras.find(x=>x.id===oid), cur=Object.fromEntries(presObra(oid).map(p=>[p.partida,p.monto]));
-  S.pbNames=[...new Set([...S.partidas.map(p=>p.nombre),...Object.keys(cur),...S.gastos.filter(g=>g.obra_id===oid&&g.partida).map(g=>g.partida)])].sort((a,b)=>a.localeCompare(b));
+  S.pbNames=[...new Set([...S.partidas.map(p=>p.nombre),catLabor(),...Object.keys(cur),...S.gastos.filter(g=>g.obra_id===oid&&g.partida).map(g=>g.partida)])].sort((a,b)=>a.localeCompare(b));
   abrir(`<h2>Budget · ${esc(o.nombre)}</h2>
   <label>Budget name</label><input id="pb_nom" placeholder="Original budget" value="${esc(o.nombre_presupuesto||'')}">
   <label>Client price (quoted to the client)</label><input id="pb_cli" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(o.precio_cliente)||'')}">
@@ -3132,14 +3176,17 @@ function dsGastos(gs, fotosMap, modo){
       if(fotosMap) r.push((fotosMap[g.id]||[]).join(', ')); return r; }),
     num:[8,9,10,11,12,13,14], sum:[8,9,10,11,12,13,14], pdf:[0,4,2,3,7,6,8,9,13,14], gastos:gs};
 }
+/* Payroll payments are listed with the ajusteros, with the full pay (before advances) as one amount */
+const pagoAjustero = p => ({fecha:p.fecha_pago||'', suplidor:nomEmp(p.empleado_id), rnc:S.empleados.find(e=>e.id===p.empleado_id)?.cedula||'', obra_id:null,
+  descripcion:`Nómina ${fecha(p.desde)} - ${fecha(p.hasta)}`, partida:'Nómina', ncf:'', monto_total:p.bruto??p.neto});
 function dsAjusteros(gs,t){
   gs=gs.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha));
   return {t, h:['Fecha','Ajustero','Cédula / RNC','Proyecto','Concepto','Categoría','NCF','Monto'],
     rows:gs.map(g=>[fecha(g.fecha),g.suplidor||'',g.rnc||'',nomObra(g.obra_id)||'',g.descripcion||'',g.partida||'',g.ncf||'',r2(g.monto_total)]),
     num:[7], sum:[7], gastos:gs};
 }
-function dsGastosDiv(gs,fotosMap,modo){
-  const aj=gs.filter(g=>g.subcontrato_id), resto=gs.filter(g=>!g.subcontrato_id);
+function dsGastosDiv(gs,fotosMap,modo,pagos){
+  const aj=[...gs.filter(g=>g.subcontrato_id),...(pagos||[]).map(pagoAjustero)], resto=gs.filter(g=>!g.subcontrato_id);
   if(S.emp!=='diagus'){ const r=[]; if(resto.length||!aj.length) r.push(dsGastos(resto,fotosMap,modo)); if(aj.length) r.push(dsAjusteros(aj,'Ajusteros')); return r; }
   const r=[];
   const c=dsGastos(resto.filter(g=>divisionDe(g)==='Constructora'),fotosMap,modo); c.t='Constructora'; if(c.rows.length) r.push(c);
@@ -3241,11 +3288,11 @@ async function exportarMenu(formato,modo){
   const sel=Object.fromEntries(EXPORTABLES.map(([k])=>[k,modo==='acc'?k==='gastos':$('#x_'+k).checked]));
   let conFotos=false;
   if(sel.gastos && S.gastos.some(g=>enRango(g.fecha,d1,d2)&&g.fotos?.length)){ const r=await preguntar('Include invoice photos?'); if(r===null) return; conFotos=r; }
-  const gs=S.gastos.filter(g=>enRango(g.fecha,d1,d2));
+  const gs=S.gastos.filter(g=>enRango(g.fecha,d1,d2)), pn=S.pagos.filter(p=>enRango(p.fecha_pago,d1,d2));
   const fotosMap=(conFotos&&sel.gastos&&formato==='xlsx')?nombresFotos(gs):null;
   const dss=[];
   if(sel.resumen) dss.push(dsResumen(d1,d2));
-  if(sel.gastos) dss.push(...dsGastosDiv(gs,fotosMap,modo));
+  if(sel.gastos) dss.push(...dsGastosDiv(gs,fotosMap,modo,pn));
   if(sel.nomina) dss.push(dsNomina(d1,d2));
   if(sel.asistencia) dss.push(...dsAsistencia(d1,d2));
   if(sel.obras) dss.push(dsObras(d1,d2));
@@ -3253,17 +3300,19 @@ async function exportarMenu(formato,modo){
   if(sel.suplidores) dss.push(dsSuplidores());
   if(sel.notas) dss.push(dsNotas(d1,d2));
   if(!dss.length) return toast('Select at least one item to export');
-  const nombre=nombreArchivo(d1,d2,modo,gs.map(g=>g.fecha));
+  const nombre=nombreArchivo(d1,d2,modo,[...gs.map(g=>g.fecha),...pn.map(p=>p.fecha_pago)]);
   const fotosDe = (conFotos&&sel.gastos) ? gs : [];
   if(formato==='pdf') await crearPDF(dss,modo==='acc'?'Reporte de contabilidad':'Reporte',textoPeriodo(d1,d2),nombre+'.pdf',fotosDe);
   else await crearExcel(dss,nombre,fotosDe,fotosMap,(modo==='acc'?'Reporte de contabilidad':'Reporte')+'   |   '+textoPeriodo(d1,d2));
   cerrar();
 }
+/* Payroll goes in the export unless the list is filtered by something a payment does not have (type, project, category, search) */
+const pagosFiltrados = () => { const f=S.f; return (f.tipo||f.obra||f.partida||f.q)?[]:S.pagos.filter(p=>enRango(p.fecha_pago,f.desde,f.hasta)); };
 function menuExportGastos(){
-  const n=gastosFiltrados().length;
+  const n=gastosFiltrados().length, np=pagosFiltrados().length;
   const op=(f,m,tit,sub,bg,tx)=>`<button class="xo" onclick="cerrar();setTimeout(()=>exportarFiltrado('${f}'${m?",'"+m+"'":''}),150)"><span class="xi" style="background:${bg};color:${tx}">${f==='pdf'?'PDF':'XLS'}</span><span class="xt"><b>${tit}</b><i>${sub}</i></span></button>`;
   abrir(`<h2>Export</h2>
-  <div class="s" style="margin:-4px 0 14px">${n} expense${n===1?'':'s'} with the current filters</div>
+  <div class="s" style="margin:-4px 0 14px">${n} expense${n===1?'':'s'}${np?` and ${np} payroll payment${np===1?'':'s'}`:''} with the current filters</div>
   <div class="xg">Internal</div>
   ${op('pdf','','PDF','Full detail for your own control','#fbe0e0','#a85454')}
   ${op('xlsx','','Excel','Spreadsheet to sort and calculate','#d6efe0','#4b8a66')}
@@ -3273,8 +3322,8 @@ function menuExportGastos(){
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Close</button></div>`);
 }
 async function exportarFiltrado(formato,modo){
-  const gs=gastosFiltrados();
-  if(!gs.length) return toast('No expenses to export');
+  const gs=gastosFiltrados(), pn=pagosFiltrados();
+  if(!gs.length&&!pn.length) return toast('No expenses to export');
   let conFotos=false;
   if(gs.some(g=>g.fotos?.length)){ const r=await preguntar('Include invoice photos?'); if(r===null) return; conFotos=r; }
   const f=S.f, partes=[];
@@ -3282,10 +3331,10 @@ async function exportarFiltrado(formato,modo){
   if(f.obra) partes.push('Proyecto: '+nomObra(f.obra));
   if(f.desde||f.hasta) partes.push(textoPeriodo(f.desde,f.hasta));
   if(f.q) partes.push('Búsqueda: '+f.q);
-  const nombre=nombreArchivo(f.desde,f.hasta,modo,gs.map(g=>g.fecha));
+  const nombre=nombreArchivo(f.desde,f.hasta,modo,[...gs.map(g=>g.fecha),...pn.map(p=>p.fecha_pago)]);
   const fotosMap=(conFotos&&formato==='xlsx')?nombresFotos(gs):null;
-  if(formato==='pdf') await crearPDF(dsGastosDiv(gs,null,modo),modo==='acc'?'Reporte de contabilidad':'Reporte de gastos',partes.join('   |   ')||'Todos los gastos',nombre+'.pdf',conFotos?gs:[]);
-  else await crearExcel(dsGastosDiv(gs,fotosMap,modo),nombre,conFotos?gs:[],fotosMap,(modo==='acc'?'Reporte de contabilidad':'Reporte de gastos')+'   |   '+(partes.join('   |   ')||'Todos los gastos'));
+  if(formato==='pdf') await crearPDF(dsGastosDiv(gs,null,modo,pn),modo==='acc'?'Reporte de contabilidad':'Reporte de gastos',partes.join('   |   ')||'Todos los gastos',nombre+'.pdf',conFotos?gs:[]);
+  else await crearExcel(dsGastosDiv(gs,fotosMap,modo,pn),nombre,conFotos?gs:[],fotosMap,(modo==='acc'?'Reporte de contabilidad':'Reporte de gastos')+'   |   '+(partes.join('   |   ')||'Todos los gastos'));
 }
 const MONEY_FMT='_("RD$"* #,##0.00_);_("RD$"* (#,##0.00);_("RD$"* "-"??_);_(@_)';
 async function crearExcel(dss,nombre,gastosFotos,fotosMap,sub){
