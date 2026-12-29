@@ -2128,8 +2128,6 @@ async function verPersona(tipo,id,de){
   S.perDe=de||'';
   const esE=tipo==='emp', p=(esE?S.empleados:S.suplidores).find(x=>x.id===id); if(!p) return;
   const doc=esE?p.cedula:p.documento, tel=p.telefono;
-  const tareas=S.tareas.filter(t=>!t.parent_id&&t.encargado===p.nombre).sort((a,b)=>(a.hecho?1:0)-(b.hecho?1:0)||String(b.fecha_limite||'').localeCompare(String(a.fecha_limite||'')));
-  const pend=tareas.filter(t=>!t.hecho);
   const contratos=esE?[]:(S.subcontratos||[]).filter(s=>s.suplidor_id===id);
   const gastos=esE?[]:S.gastos.filter(g=>g.suplidor_id===id||(!g.suplidor_id&&g.suplidor===p.nombre));
   const pagos=esE?S.pagos.filter(x=>x.empleado_id===id):[];
@@ -2145,11 +2143,10 @@ async function verPersona(tipo,id,de){
       ${esE?dato('Salary',p.sueldo?fmt(p.sueldo)+' · '+(PAY_LBL[p.tipo_sueldo]||p.tipo_sueldo||''):'')+(adel?dato('Pending advances',fmt(adel)):'')+'<div id="pf_u"></div>':''}</div>
     ${p.notas?`<div class="s" style="margin-top:8px;white-space:pre-line">${esc(p.notas)}</div>`:''}
   </div>
-  <div class="tcard"><div class="tc-hd"><b>ID Photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID photos. Add them with the pencil.</div>'}</div></div>
+  <div class="tcard"><div class="tc-hd"><b>ID Photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID Photos</div>'}</div></div>
   ${(p.fotos||[]).length?`<div class="tcard"><div class="tc-hd"><b>Photos <em>· ${p.fotos.length}</em></b></div><div id="pf_fot" class="tc-media">${p.fotos.map((_,i)=>`<button class="tc-m" aria-label="Photo ${i+1}"></button>`).join('')}</div></div>`:''}
   ${contratos.length?`<div class="tcard"><div class="tc-hd"><b>Contracts <em>· ${contratos.length}</em></b></div>${contratos.map(s=>{ const c=calcSub(s), e=SUB_EST[s.estado]||SUB_EST.proceso, o=S.obras.find(x=>x.id===s.obra_id);
     return `<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="verSub('${s.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(o?.nombre||'Project')} · ${esc(s.oficio||'')}</div><div class="s">${fmt(c.P)} · paid ${fmt(c.pagado)}</div></div>${chipSub(e[0],e[1],e[2])}</div>`; }).join('')}</div>`:''}
-  <div class="tcard"><div class="tc-hd"><b>Tasks <em>· ${pend.length} pending</em></b></div>${tareas.slice(0,6).map(t=>`<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="abrirTarea('${t.id}')"><div style="min-width:0"><div class="t" style="font-size:14px;${t.hecho?'text-decoration:line-through;color:#8a949b':''}">${esc(t.texto)}</div><div class="s">${esc([nomObra(t.obra_id),t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="s">No tasks.</div>'}</div>
   ${esE?`<div class="tcard"><div class="tc-hd"><b>Payroll payments <em>· ${pagos.length}</em></b></div>${pagos.slice(0,5).map(x=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0"><span class="s">${fecha(x.fecha_pago)}</span><b>${fmt(x.neto)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}</div>`
    :`<div class="tcard"><div class="tc-hd"><b>Expenses <em>· ${fmt(sum(gastos,g=>g.monto_total))}</em></b></div>${gastos.slice(0,5).map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0;cursor:pointer" onclick="verGasto('${g.id}','per:${id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(g.descripcion||'Expense')}</div><div class="s">${fecha(g.fecha)}${g.obra_id?' · '+esc(nomObra(g.obra_id)):''}</div></div><b>${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No expenses.</div>'}</div>`}`);
   if(esE) sb.rpc('lista_accesos').then(({data})=>{ const a=(data||[]).find(x=>x.empleado_id===id), el=$('#pf_u'); if(el&&a) el.innerHTML=dato('User',a.usuario+(a.conectado?'':' · not signed in yet')); });
