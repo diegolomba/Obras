@@ -101,7 +101,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .foto{position:relative;width:96px;height:96px}
 .foto img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);background:#ddd}
 .foto button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:12px}
-.fper{display:flex;flex-wrap:wrap;gap:16px 28px;margin-top:16px}.fper b{flex:0 0 100%;font-size:13px;font-weight:400;color:var(--mut)}.fper>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.fper .fotos{margin:0}.fper .fotos:has(>.s){display:none}.ficb{width:60px;height:60px;border-radius:50%;margin:0;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.fper{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.fper>div{min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.fper b{font-size:13px;font-weight:400;color:var(--mut)}.fper .fotos{margin:4px 0 0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}.fper .fotos .foto,.fper .fotos .foto img{width:64px;height:64px;border-radius:50%}#pf_ids,#pf_fot{display:flex;flex-wrap:wrap;gap:10px}#pf_ids .tc-m,#pf_fot .tc-m{width:64px;height:64px;border-radius:50%;flex:none}.fper .fotos:has(>.s){display:none}.ficb{width:60px;height:60px;border-radius:50%;margin:0;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
 .addfoto{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:9px 14px;border-radius:10px;background:var(--soft);color:var(--tx);font-size:14px;font-weight:600;cursor:pointer}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal .wd{text-align:center;font-size:11px;color:var(--mut);padding:2px 0}
@@ -502,10 +502,25 @@ const num = sel => r2(pf($(sel).value));
 const MNY=['#g_sin','#g_itbis','#g_prop','#g_exe','#g_isc','#g_cdt','#g_tot'];
 const fv = v => (v===undefined||v===null||v===''||!isFinite(Number(v)))?'':fmtN(v);
 function fmtMontos(){ MNY.forEach(i=>{ const el=$(i); if(el&&el!==document.activeElement&&el.value.trim()!=='') el.value=fmtN(pf(el.value)); }); }
-function unfm(el){ el.value=el.value.replace(/,/g,''); if(pf(el.value)===0&&/^0*\.?0*$/.test(el.value)) el.value=''; }
+function unfm(el){ el.value=el.value.replace(/,/g,'').replace(/\.00$/,''); if(pf(el.value)===0&&/^0*\.?0*$/.test(el.value)) el.value=''; }
 function fm(el){ if(el.value.trim()!=='') el.value=fmtN(pf(el.value)); }
 document.addEventListener('input',e=>{ if(e.target.classList?.contains('mny')) e.target.value=e.target.value.replace(/[^0-9.,]/g,''); },true);
 const alnum = v => String(v||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+/* Phones and cédulas: stored as plain numbers, shown as (809) 000 - 0000 and 001 - 0000000 - 0, copied as plain numbers */
+const digTel=v=>{ const d=String(v||'').replace(/\D/g,''); return d.length===11&&d[0]==='1'?d.slice(1):d; };
+const fTel=v=>{ const d=digTel(v); return d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)} - ${d.slice(6)}`:String(v||''); };
+const fCed=v=>{ const d=alnum(v); return /^\d{11}$/.test(d)?`${d.slice(0,3)} - ${d.slice(3,10)} - ${d.slice(10)}`:String(v||''); };
+const telGuardar=(v,antes)=>{ const d=digTel(v); return antes&&d===digTel(antes)?antes:d.length===10?d:String(v||'').trim(); };
+const soloNum=(v,k)=>k==='tel'?(digTel(v)||v):alnum(v);
+function escribeNum(el){
+  const v=el.value, k=el.dataset.f; if(k==='tel'){ let d=digTel(v); if((v.trim()[0]==='+'&&v.replace(/\D/g,'')[0]!=='1')||d.length>10) return; el.value=!d?'':d.length<4?'('+d:`(${d.slice(0,3)}) ${d.slice(3,6)}`+(d.length>6?' - '+d.slice(6):''); }
+  if(k==='ced'){ if(/[a-z]/i.test(v)) return; const d=v.replace(/\D/g,''); if(d.length>11) return; el.value=d.length<4?d:d.length<11?d.slice(0,3)+' - '+d.slice(3):fCed(d); }
+}
+document.addEventListener('input',e=>{ const t=e.target; if(t.dataset?.f&&!String(e.inputType||'').startsWith('delete')&&t.selectionStart===t.value.length) escribeNum(t); },true);
+document.addEventListener('change',e=>{ if(e.target.dataset?.f) escribeNum(e.target); },true);
+document.addEventListener('copy',e=>{ const a=document.activeElement, inp=a?.dataset?.f&&a.selectionStart!=null&&a.selectionStart!==a.selectionEnd?a:null, sel=getSelection(), el=inp||(sel.rangeCount?(n=>(n.nodeType===1?n:n.parentElement)?.closest('[data-num]'))(sel.getRangeAt(0).commonAncestorContainer):null); if(!el) return;
+  const t=inp?inp.value.slice(inp.selectionStart,inp.selectionEnd):String(sel); e.clipboardData.setData('text/plain',soloNum(t,el.dataset.f||el.dataset.num)); e.preventDefault(); });
+async function copiarNum(b,k){ try{ await navigator.clipboard.writeText(soloNum(b.dataset.v,k)); toast('Copied'); }catch(e){ toast('Could not copy'); } }
 const nomObra = id => S.taller&&S.taller.id===id ? 'Workshop' : S.obras.find(o=>o.id===id)?.nombre || '';
 function ncfModo(){ $('#g_ncf').setAttribute('inputmode',$('#g_ncfp').value==='OTRO'?'text':'numeric'); $('#g_ncf').blur(); }
 const conApodo = x => (x.nombre||'') + (x.apodo?` “${x.apodo}”`:'');
@@ -1022,7 +1037,7 @@ function catSel(){ const sel=$('#g_part'), cur=sel.value, n=catsDe($('#g_tipo').
 function volverGasto(){
   const [k,id]=String(S.gVolver||'').split(':');
   if(k==='sub') return verSub(id);
-  if(k==='per') return verPersona('sup',id);
+  if(k==='per') return verPersona('sup',id,S.perDe);
   if(k==='sup') return formSup(id);
   if(k==='bus') return formBuscar();
   cerrar();
@@ -2101,14 +2116,16 @@ function pintarBusqueda(){
   const gas=S.gastos.filter(g=>has(g.descripcion,g.suplidor,g.ncf)).slice(0,8);
   const fila=(ini,col,t,sub,fn,right='')=>`<button class="bq-row" onclick="${fn}"><span class="bq-av" style="background:${col}">${ini}</span><span class="bq-tx"><b>${t}</b><small>${sub}</small></span>${right}</button>`;
   const sec=(t,html)=>html?`<div class="bq-sec">${t}</div>${html}`:'';
-  const out=sec('People · employees',emps.map(e=>fila(esc(iniDe(e.nombre)),'#a8d5ba',esc(e.nombre),esc([e.puesto||'Employee',e.telefono].filter(Boolean).join(' · ')),`verPersona('emp','${e.id}')`)).join(''))
-    +sec('People · suppliers and subcontractors',sups.map(s=>fila(esc(iniDe(s.nombre)),'#a9c7ea',esc(s.nombre),esc([s.profesion||(s.tipo==='empresa'?'Company':'Individual'),s.telefono].filter(Boolean).join(' · ')),`verPersona('sup','${s.id}')`)).join(''))
+  const out=sec('People · employees',emps.map(e=>fila(esc(iniDe(e.nombre)),'#a8d5ba',esc(e.nombre),esc([e.puesto||'Employee',fTel(e.telefono)].filter(Boolean).join(' · ')),`verPersona('emp','${e.id}')`)).join(''))
+    +sec('People · suppliers and subcontractors',sups.map(s=>fila(esc(iniDe(s.nombre)),'#a9c7ea',esc(s.nombre),esc([s.profesion||(s.tipo==='empresa'?'Company':'Individual'),fTel(s.telefono)].filter(Boolean).join(' · ')),`verPersona('sup','${s.id}')`)).join(''))
     +sec('Projects',obs.map(o=>fila(ic('budget',16),'#f6c9a0',esc(o.nombre),esc([o.cliente,o.direccion].filter(Boolean).join(' · ')||'Project'),`cerrar();ir('budgets',1);S.bobra='${o.id}';render()`)).join(''))
     +sec('Tasks',tas.map(t=>fila(ic('note',16),'#eef1ef',esc(t.texto),esc([t.encargado,t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · ')||(t.hecho?'Done':'Pending')),`abrirTarea('${t.id}')`)).join(''))
     +sec('Expenses',gas.map(g=>fila(ic('receipt',16),'#eef1ef',esc(g.descripcion||g.suplidor||'Expense'),esc([fecha(g.fecha),g.suplidor].filter(Boolean).join(' · ')),`verGasto('${g.id}','bus')`,`<b class="bq-amt">${fmt(g.monto_total)}</b>`)).join(''));
   box.innerHTML=out||'<div class="empty">Nothing found.</div>';
 }
-async function verPersona(tipo,id){
+const edadDe=f=>{ const h=hoy(); return Number(h.slice(0,4))-Number(f.slice(0,4))-(h.slice(5)<f.slice(5)?1:0); };
+async function verPersona(tipo,id,de){
+  S.perDe=de||'';
   const esE=tipo==='emp', p=(esE?S.empleados:S.suplidores).find(x=>x.id===id); if(!p) return;
   const doc=esE?p.cedula:p.documento, tel=p.telefono;
   const tareas=S.tareas.filter(t=>!t.parent_id&&t.encargado===p.nombre).sort((a,b)=>(a.hecho?1:0)-(b.hecho?1:0)||String(b.fecha_limite||'').localeCompare(String(a.fecha_limite||'')));
@@ -2118,21 +2135,25 @@ async function verPersona(tipo,id){
   const pagos=esE?S.pagos.filter(x=>x.empleado_id===id):[];
   const adel=esE?pendAdel(id):0;
   const dato=(k,v)=>v?`<div class="pf-d"><span>${k}</span><b>${esc(v)}</b></div>`:'';
+  const num=(k,v,t,f)=>v?`<div class="pf-d" style="align-items:center"><span>${k}</span><button data-v="${esc(v)}" onclick="copiarNum(this,'${f}')" aria-label="Copy ${k}" style="border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;display:inline-flex;align-items:center;gap:8px;cursor:pointer"><b data-num="${f}">${esc(t)}</b><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7a8781" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.500"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg></button></div>`:'';
   const wa=tel?telWA(tel):'';
-  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="formBuscar()">‹ Search</button>${circBtn('pencil',esE?`formEmpleado('${id}')`:`formSup('${id}')`,'Edit',36)}</div>
+  abrir(`<div class="h fijo"><button class="btn sm sec" onclick="${de==='lista'?'cerrar()':'formBuscar()'}">‹ ${de==='lista'?(esE?'Employees':'Suppliers'):'Search'}</button>${circBtn('pencil',esE?`formEmpleado('${id}')`:`formSup('${id}')`,'Edit',36)}</div>
   <div class="tcard"><div style="display:flex;align-items:center;gap:12px"><span class="bq-av" style="width:52px;height:52px;font-size:17px;background:${esE?'#a8d5ba':'#a9c7ea'}">${esc(iniDe(p.nombre))}</span>
-    <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(p.nombre)}</div><div class="s">${esE?esc(p.puesto||'Employee')+(p.activo===false?' · Inactive':''):esc(p.profesion||(p.tipo==='empresa'?'Company':'Individual'))}${p.apodo?' · “'+esc(p.apodo)+'”':''}</div></div></div>
+    <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(p.nombre)}</div><div class="s">${esE?esc(p.puesto||'Employee')+(p.activo===false?' · Inactive':'')+(p.fuera_nomina?' · Hidden':''):esc(p.profesion||(p.tipo==='empresa'?'Company':'Individual'))}${p.apodo?' · “'+esc(p.apodo)+'”':''}</div></div></div>
     ${tel?`<div style="display:flex;gap:8px;margin-top:12px"><a class="btn sec" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px" href="tel:${esc(String(tel).replace(/[^\d+]/g,''))}">${ic('phone',16)} Call</a>${wa?`<button class="btn sec" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px" onclick="abrirWhatsApp('${wa}','')">${ic('wa',16)} WhatsApp</button>`:''}</div>`:''}
-    <div style="margin-top:12px">${dato(esE?'ID / Passport':(p.tipo==='empresa'?'RNC':'ID / Passport'),doc)}${dato('Phone',tel)}${dato('Email',p.correo)}${dato('Address',p.direccion)}${dato('Bank',[p.banco,p.cuenta_banco].filter(Boolean).join(' · '))}
-      ${esE?dato('Salary',p.sueldo?fmt(p.sueldo)+' · '+(PAY_LBL[p.tipo_sueldo]||p.tipo_sueldo||''):'')+(adel?dato('Pending advances',fmt(adel)):''):''}</div>
+    <div style="margin-top:12px">${num(!esE&&p.tipo==='empresa'?'RNC':'ID / Passport',doc,!esE&&p.tipo==='empresa'?doc:fCed(doc),'ced')}${esE&&p.nacimiento?dato('Date of birth',fecha(p.nacimiento)+' · '+edadDe(p.nacimiento)+' years'):''}${num('Phone',tel,fTel(tel),'tel')}${dato('Email',p.correo)}${dato('Address',p.direccion)}${dato('Bank',[p.banco,p.cuenta_banco].filter(Boolean).join(' · '))}
+      ${esE?dato('Salary',p.sueldo?fmt(p.sueldo)+' · '+(PAY_LBL[p.tipo_sueldo]||p.tipo_sueldo||''):'')+(adel?dato('Pending advances',fmt(adel)):'')+'<div id="pf_u"></div>':''}</div>
     ${p.notas?`<div class="s" style="margin-top:8px;white-space:pre-line">${esc(p.notas)}</div>`:''}
   </div>
   <div class="tcard"><div class="tc-hd"><b>ID Photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID photos. Add them with the pencil.</div>'}</div></div>
+  ${(p.fotos||[]).length?`<div class="tcard"><div class="tc-hd"><b>Photos <em>· ${p.fotos.length}</em></b></div><div id="pf_fot" class="tc-media">${p.fotos.map((_,i)=>`<button class="tc-m" aria-label="Photo ${i+1}"></button>`).join('')}</div></div>`:''}
   ${contratos.length?`<div class="tcard"><div class="tc-hd"><b>Contracts <em>· ${contratos.length}</em></b></div>${contratos.map(s=>{ const c=calcSub(s), e=SUB_EST[s.estado]||SUB_EST.proceso, o=S.obras.find(x=>x.id===s.obra_id);
     return `<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="verSub('${s.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(o?.nombre||'Project')} · ${esc(s.oficio||'')}</div><div class="s">${fmt(c.P)} · paid ${fmt(c.pagado)}</div></div>${chipSub(e[0],e[1],e[2])}</div>`; }).join('')}</div>`:''}
   <div class="tcard"><div class="tc-hd"><b>Tasks <em>· ${pend.length} pending</em></b></div>${tareas.slice(0,6).map(t=>`<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="abrirTarea('${t.id}')"><div style="min-width:0"><div class="t" style="font-size:14px;${t.hecho?'text-decoration:line-through;color:#8a949b':''}">${esc(t.texto)}</div><div class="s">${esc([nomObra(t.obra_id),t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="s">No tasks.</div>'}</div>
   ${esE?`<div class="tcard"><div class="tc-hd"><b>Payroll payments <em>· ${pagos.length}</em></b></div>${pagos.slice(0,5).map(x=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0"><span class="s">${fecha(x.fecha_pago)}</span><b>${fmt(x.neto)}</b></div>`).join('')||'<div class="s">No payments yet.</div>'}</div>`
    :`<div class="tcard"><div class="tc-hd"><b>Expenses <em>· ${fmt(sum(gastos,g=>g.monto_total))}</em></b></div>${gastos.slice(0,5).map(g=>`<div class="item" style="border-top:1px solid #eef1ef;padding:8px 0;cursor:pointer" onclick="verGasto('${g.id}','per:${id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(g.descripcion||'Expense')}</div><div class="s">${fecha(g.fecha)}${g.obra_id?' · '+esc(nomObra(g.obra_id)):''}</div></div><b>${fmt(g.monto_total)}</b></div>`).join('')||'<div class="s">No expenses.</div>'}</div>`}`);
+  if(esE) sb.rpc('lista_accesos').then(({data})=>{ const a=(data||[]).find(x=>x.empleado_id===id), el=$('#pf_u'); if(el&&a) el.innerHTML=dato('User',a.usuario+(a.conectado?'':' · not signed in yet')); });
+  if((p.fotos||[]).length) urlsMedia(p.fotos).then(us=>document.querySelectorAll('#pf_fot .tc-m').forEach((b,i)=>{ if(!us[i]) return; b.innerHTML=`<img src="${us[i]}" alt="">`; b.onclick=()=>visor(us.map(u=>({u,v:false})),i); }));
   if((p.fotos_id||[]).length){ const us=await urlsMedia(p.fotos_id); document.querySelectorAll('#pf_ids .tc-m').forEach((b,i)=>{ if(us[i]) b.innerHTML=`<img src="${us[i]}" alt="">`; }); }
 }
 async function verIDPersona(tipo,id,i){ const p=(tipo==='emp'?S.empleados:S.suplidores).find(x=>x.id===id); const us=await urlsMedia(p.fotos_id); visor(us.map(u=>({u,v:false})),i); }
@@ -2530,14 +2551,14 @@ function vSuplidores(){
 function listaSup(){
   const q=S.qs.toLowerCase();
   const ss=S.suplidores.filter(s=>!q||[s.nombre,s.apodo,s.documento,s.telefono,s.profesion,s.notas].join(' ').toLowerCase().includes(q));
-  return ss.map(s=>`<div class="card item" onclick="formSup('${s.id}')">
+  return ss.map(s=>`<div class="card item" style="cursor:pointer" onclick="verPersona('sup','${s.id}','lista')">
     <div><div class="t">${esc(s.nombre)}${s.apodo?` <span class="s">“${esc(s.apodo)}”</span>`:''}</div>
-      <div class="s"><span class="tag ${s.tipo==='empresa'?'':'p'}">${s.tipo==='empresa'?'Company':'Individual'}</span>${s.tipo==='particular'&&s.profesion?esc(s.profesion)+' · ':''}${s.documento?(s.tipo==='empresa'?'RNC ':'ID ')+esc(s.documento):''}</div>
-      ${s.telefono?`<div class="s">${ic('phone',14)} ${esc(s.telefono)}</div>`:''}</div>
+      <div class="s"><span class="tag ${s.tipo==='empresa'?'':'p'}">${s.tipo==='empresa'?'Company':'Individual'}</span>${s.tipo==='particular'&&s.profesion?esc(s.profesion)+' · ':''}${s.documento?(s.tipo==='empresa'?'RNC '+esc(s.documento):'ID '+esc(fCed(s.documento))):''}</div>
+      ${s.telefono?`<div class="s">${ic('phone',14)} ${esc(fTel(s.telefono))}</div>`:''}</div>
     <div class="amt">${fmt(compradoA(s))}<div class="s">purchased</div></div>
   </div>`).join('') || '<div class="empty">No suppliers yet.</div>';
 }
-function tipoSup(v){ $('#s_doclbl').textContent=v==='empresa'?'RNC':'ID / Passport'; $('#s_profw').hidden=v!=='particular'; }
+function tipoSup(v){ $('#s_doclbl').textContent=v==='empresa'?'RNC':'ID / Passport'; $('#s_profw').hidden=v!=='particular'; const d=$('#s_doc'); if(v==='empresa'){ delete d.dataset.f; d.value=alnum(d.value); } else { d.dataset.f='ced'; escribeNum(d); } }
 function formSup(id){
   const s=S.suplidores.find(x=>x.id===id)||{tipo:'empresa',fotos:[]};
   S.fotosTmp=[...(s.fotos||[])]; S.fotosDir=''; S.idTmp=[...(s.fotos_id||[])]; S.idNombre=()=>$('#s_nom')?.value||s.nombre;
@@ -2547,11 +2568,11 @@ function formSup(id){
   <div class="row">
     <div><label>Type</label><select id="s_tipo" onchange="tipoSup(this.value)">
       <option value="empresa" ${s.tipo==='empresa'?'selected':''}>Company</option><option value="particular" ${s.tipo==='particular'?'selected':''}>Individual</option></select></div>
-    <div><label id="s_doclbl">${s.tipo==='empresa'?'RNC':'ID / Passport'}</label><input id="s_doc" value="${esc(s.documento)}"></div>
+    <div><label id="s_doclbl">${s.tipo==='empresa'?'RNC':'ID / Passport'}</label><input id="s_doc" ${s.tipo==='empresa'?'':'data-f="ced"'} value="${esc(s.tipo==='empresa'?s.documento:fCed(s.documento))}"></div>
   </div>
   <div id="s_profw" ${s.tipo==='particular'?'':'hidden'}><div class="row"><div><label>Nickname</label><input id="s_apo" value="${esc(s.apodo)}"></div><div><label>Profession</label><input id="s_prof" value="${esc(s.profesion)}"></div></div></div>
   <div class="row">
-    <div><label>Phone</label><input id="s_tel" type="tel" value="${esc(s.telefono)}"></div>
+    <div><label>Phone</label><input id="s_tel" type="tel" data-f="tel" placeholder="(809) 000 - 0000" value="${esc(fTel(s.telefono))}"></div>
     <div><label>Email</label><input id="s_cor" type="email" autocapitalize="off" value="${esc(s.correo)}"></div>
   </div>
   <label>Address</label><input id="s_dir" value="${esc(s.direccion)}">
@@ -2564,7 +2585,7 @@ function formSup(id){
   ${fotosPersona()}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrarSup('${id}')">Delete</button>`:''}
-    <button class="btn sec" onclick="cerrar()">Cancel</button>
+    <button class="btn sec" onclick="${id?`verPersona('sup','${id}',S.perDe)`:'cerrar()'}">Cancel</button>
     <button class="btn" onclick="guardarSup('${id||''}')">Save</button>
   </div>
   ${gs.length?`<div class="card" style="margin-top:16px"><div class="h"><h2>Recent expenses</h2></div>
@@ -2576,13 +2597,14 @@ async function guardarSup(id){
   const d={nombre:$('#s_nom').value.trim(), tipo, documento:tipo==='empresa'?raw.replace(/[^0-9]/g,''):alnum(raw),
     profesion:tipo==='particular'?($('#s_prof').value.trim()||null):null,
     apodo:tipo==='particular'?($('#s_apo').value.trim()||null):null,
-    telefono:$('#s_tel').value.trim(), correo:$('#s_cor').value.trim(), direccion:$('#s_dir').value.trim(),
+    telefono:telGuardar($('#s_tel').value,S.suplidores.find(x=>x.id===id)?.telefono), correo:$('#s_cor').value.trim(), direccion:$('#s_dir').value.trim(),
     banco:$('#s_ban').value.trim(), cuenta_banco:$('#s_cta').value.trim(), notas:$('#s_not').value, fotos:S.fotosTmp};
   if(!d.nombre) return toast('Enter the supplier name');
   if(tipo==='empresa' && d.documento && ![9,11].includes(d.documento.length) && !confirm(`The RNC has ${d.documento.length} digits. Save anyway?`)) return;
   if(cambioID(S.suplidores.find(x=>x.id===id)?.fotos_id)) d.fotos_id=S.idTmp;
   await limpiarFotos(S.suplidores.find(x=>x.id===id)?.fotos, d.fotos);
   await guardarConID('suplidores',id,d);
+  if(id&&$('#sheet').hidden) verPersona('sup',id,S.perDe);
 }
 async function borrarSup(id){
   const s=S.suplidores.find(x=>x.id===id);
@@ -2597,7 +2619,7 @@ async function borrarSup(id){
 /* Employees */
 function vEmpleados(){
   return `<div class="h"><h2>${S.empleados.filter(e=>e.activo).length} active</h2><button class="btn sm" onclick="formEmpleado()">+ Employee</button></div>
-  ${S.empleados.map(e=>`<div class="card item" onclick="formEmpleado('${e.id}')">
+  ${S.empleados.map(e=>`<div class="card item" style="cursor:pointer" onclick="verPersona('emp','${e.id}','lista')">
     <div><div class="t">${esc(e.nombre)}${e.apodo?` <span class="s">“${esc(e.apodo)}”</span>`:''} ${e.activo?'':'<span class="tag p">Inactive</span>'}</div>
       <div class="s">${esc(e.puesto||'')}</div>
       ${pendAdel(e.id)?`<div class="s neg">Pending advances: ${fmt(pendAdel(e.id))}</div>`:''}</div>
@@ -2610,32 +2632,31 @@ function formEmpleado(id){
   S.fotosTmp=[...(e.fotos||[])]; S.fotosDir='empleados/'; S.idTmp=[...(e.fotos_id||[])]; S.idNombre=()=>$('#e_nom')?.value||e.nombre;
   abrir(`<h2>${id?'Edit':'New'} employee</h2>
   <div class="row"><div><label>Name</label><input id="e_nom" value="${esc(e.nombre)}"></div><div><label>Nickname</label><input id="e_apo" value="${esc(e.apodo)}"></div></div>
-  <div class="row"><div><label>ID / Passport</label><input id="e_ced" value="${esc(e.cedula)}"></div><div><label>Phone</label><input id="e_tel" type="tel" value="${esc(e.telefono)}"></div></div>
-  <label>Position</label><input id="e_pue" value="${esc(e.puesto)}">
+  <div class="row"><div><label>ID / Passport</label><input id="e_ced" data-f="ced" value="${esc(fCed(e.cedula))}"></div><div><label>Phone</label><input id="e_tel" type="tel" data-f="tel" placeholder="(809) 000 - 0000" value="${esc(fTel(e.telefono))}"></div></div>
+  <div class="row"><div><label>Position</label><input id="e_pue" value="${esc(e.puesto)}"></div><div><label>Date of birth</label><input type="date" id="e_nac" max="${hoy()}" value="${e.nacimiento||''}"></div></div>
   <div class="row"><div><label>Pay type</label><select id="e_tipo" onchange="$('#e_hint').textContent=SAL_HINT[this.value]||''">${Object.entries(PAY_LBL).map(([k,l])=>`<option value="${k}" ${e.tipo_sueldo===k?'selected':''}>${l}</option>`).join('')}</select></div>
-    <div><label>Salary (RD$)</label><input id="e_sue" type="number" inputmode="decimal" step="0.01" value="${e.sueldo??''}"></div></div>
+    <div><label>Salary (RD$)</label><input id="e_sue" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" placeholder="0.00" value="${fv(e.sueldo)}"></div></div>
   <div class="s" id="e_hint">${SAL_HINT[e.tipo_sueldo]||''}</div>
-  <label class="chk"><input type="checkbox" id="e_act" ${e.activo?'checked':''}> Active</label>
-  <label class="chk"><input type="checkbox" id="e_fn" ${e.fuera_nomina?'checked':''}> Hidden</label>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label class="chk"><input type="checkbox" id="e_act" ${e.activo?'checked':''}> Active</label><label class="chk"><input type="checkbox" id="e_fn" ${e.fuera_nomina?'checked':''}> Hidden</label></div>
   ${fotosPersona()}
   ${id?`<div class="card" style="margin-top:16px"><div class="h"><h2>User</h2></div><div id="acc_${id}"><div class="s">Loading…</div></div></div>
   <div class="card" style="margin-top:16px"><div class="h"><h2>Advances</h2></div>
-    <div class="row"><div><label>New advance</label><input id="a_mon" type="number" inputmode="decimal" step="0.01" placeholder="Amount"></div><div><label>Note</label><input id="a_not"></div></div>
+    <div class="row"><div><label>New advance</label><input id="a_mon" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" placeholder="0.00"></div><div><label>Note</label><input id="a_not"></div></div>
     ${ads.map(a=>`<div class="asis" style="cursor:pointer" onclick="formAdelanto('${a.id}')"><div class="nm">${fecha(a.fecha)} ${esc(a.nota||'')}</div><b>${fmt(a.monto)}</b> ${a.descontado?'<span class="tag">Deducted</span>':'<span class="tag d">Pending</span>'}</div>`).join('')}
   </div>`:''}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrar('empleados','${id}')">Delete</button>`:''}
-    <button class="btn sec" onclick="cerrar()">Cancel</button>
+    <button class="btn sec" onclick="${id?`verPersona('emp','${id}',S.perDe)`:'cerrar()'}">Cancel</button>
     <button class="btn" id="e_g" onclick="guardarEmpleado('${id||''}')">Save</button>
   </div>
 `);
   pintarFotos(); pintarID(); if(id) pintarAcceso(id);
 }
 async function guardarEmpleado(id){
-  const d={nombre:$('#e_nom').value.trim(),apodo:$('#e_apo').value.trim()||null,cedula:alnum($('#e_ced').value),telefono:$('#e_tel').value.trim(),puesto:$('#e_pue').value.trim(),
+  const d={nombre:$('#e_nom').value.trim(),apodo:$('#e_apo').value.trim()||null,cedula:alnum($('#e_ced').value),telefono:telGuardar($('#e_tel').value,S.empleados.find(x=>x.id===id)?.telefono),puesto:$('#e_pue').value.trim(),nacimiento:$('#e_nac').value||null,
     tipo_sueldo:$('#e_tipo').value,sueldo:num('#e_sue'),activo:$('#e_act').checked,fotos:S.fotosTmp};
   if($('#e_fn').checked||S.empleados.find(x=>x.id===id)?.fuera_nomina) d.fuera_nomina=$('#e_fn').checked;
-  if(!d.nombre) return toast('Enter the employee name');
+  if(!d.nombre) return toast('Enter the employee name'); if(d.nacimiento&&(d.nacimiento>hoy()||d.nacimiento<'1920')) return toast('Check the date of birth');
   /* One Save for the whole screen: username, new advance and the employee's data */
   const b=$('#e_g'), ac=accesoEscrito(), monto=$('#a_mon')&&$('#a_mon').value.trim()?num('#a_mon'):0; if(b.disabled) return;
   if(ac?.mal) return toast(ac.mal,4000); if($('#a_mon')?.value.trim()&&!(monto>0)) return toast('Check the advance amount');
@@ -2645,12 +2666,13 @@ async function guardarEmpleado(id){
   if(cambioID(S.empleados.find(x=>x.id===id)?.fotos_id)) d.fotos_id=S.idTmp;
   await limpiarFotos(S.empleados.find(x=>x.id===id)?.fotos, d.fotos);
   await guardarConID('empleados',id,d); b.disabled=false;
+  if(id&&$('#sheet').hidden) verPersona('emp',id,S.perDe); /* back to his card */
 }
 function formAdelanto(id){
   const a=S.adelantos.find(x=>x.id===id); if(!a) return;
   abrir(`<div class="h"><button class="btn sm sec" onclick="formEmpleado('${a.empleado_id}')">‹ Back</button><h2>Advance</h2><span style="width:60px"></span></div>
   <div class="s">${esc(nomEmp(a.empleado_id))}</div>
-  <div class="row"><div><label>Date</label><input type="date" id="ad_f" value="${a.fecha||hoy()}"></div><div><label>Amount</label><input type="number" inputmode="decimal" step="0.01" id="ad_m" value="${a.monto}"></div></div>
+  <div class="row"><div><label>Date</label><input type="date" id="ad_f" value="${a.fecha||hoy()}"></div><div><label>Amount</label><input class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" id="ad_m" value="${fv(a.monto)}"></div></div>
   <label>Note</label><input id="ad_n" value="${esc(a.nota)}">
   <label class="chk"><input type="checkbox" id="ad_d" ${a.descontado?'checked':''}> Already deducted</label>
   <div class="row" style="margin-top:16px"><button class="btn bad" onclick="borrarAdelanto('${id}')">Delete</button><button class="btn" onclick="guardarAdelantoEd('${id}')">Save</button></div>`);
@@ -3194,7 +3216,7 @@ function verSub(id){
   abrir(`<div class="h fijo"><button class="btn sm sec" onclick="cerrar()">‹ Back</button><span style="display:flex;gap:10px">${circBtn('eye',`contratoSub('${id}','ver')`,'View contract',38)}${circBtn('pencil',`formSub('${s.obra_id}','${id}')`,'Edit',38)}${circBtn('share',`contratoSub('${id}')`,'Share contract',38,true)}</span></div>
   <div class="tcard">
     <div style="display:flex;align-items:center;gap:12px"><span style="width:48px;height:48px;flex:none;border-radius:50%;background:#a9c7ea;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(iniDe(sp.nombre))}</span>
-      <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre,sp.telefono].filter(Boolean).join(' · '))}</div></div></div>
+      <div style="min-width:0"><div class="tc-tit" style="margin:0;font-size:20px">${esc(sp.nombre)}</div><div class="s">${esc([s.oficio,o?.nombre,fTel(sp.telefono)].filter(Boolean).join(' · '))}</div></div></div>
     ${c.tarde?`<div style="margin-top:10px">${chipSub(c.tarde+(c.tarde===1?' day':' days')+' late','#fbe1e1','#9b2c2c')}</div>`:''}
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px">
       <div style="background:#e0ebf8;border-radius:12px;padding:9px 10px;min-width:0"><div style="font-size:10px;font-weight:700;color:#2c4a73">CONTRACT</div><b style="font-size:13px;color:#1f3a5f;white-space:nowrap">${fmtN(c.P)}</b></div>
@@ -3459,7 +3481,7 @@ function formSub(oid,id){
   abrir(`<h2>${id?'Edit':'New'} ${oid?'subcontractor':'contract'}</h2>
   ${oid?'':`<label>Project</label><select id="sb_ob"><option value=""></option>${obs.map(o=>`<option value="${o.id}" ${s.obra_id===o.id?'selected':''}>${esc(o.nombre)}</option>`).join('')}</select>`}
   <label>Name</label><select id="sb_sup" onchange="subSupCambio()"><option value=""></option>${sups.map(p=>`<option value="${p.id}" ${s.suplidor_id===p.id?'selected':''}>${esc(p.nombre)}${p.profesion?' · '+esc(p.profesion):''}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
-  <div id="sb_nuevo" hidden><div class="row"><div><label>Name</label><input id="sb_nn"></div><div><label>Cédula</label><input id="sb_nc" inputmode="numeric"></div></div><label>Phone</label><input id="sb_nt" inputmode="tel"></div>
+  <div id="sb_nuevo" hidden><div class="row"><div><label>Name</label><input id="sb_nn"></div><div><label>Cédula</label><input id="sb_nc" data-f="ced" inputmode="numeric"></div></div><label>Phone</label><input id="sb_nt" data-f="tel" inputmode="tel"></div>
   <div class="row"><div><label>Trade</label><input id="sb_of" placeholder="Pintura, plomería…" value="${esc(s.oficio||'')}" oninput="subCatSug()"></div>
     <div><label>Category</label><select id="sb_cat"><option value=""></option>${cats.map(n=>`<option ${s.categoria===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
   <div class="row"><div><label>Contract price</label><input id="sb_pr" class="mny" type="text" inputmode="decimal" onfocus="unfm(this)" onblur="fm(this)" value="${fv(Number(s.precio)||'')}"></div>
@@ -3486,7 +3508,7 @@ async function guardarSub(oid,id){
   const oficio=$('#sb_of').value.trim();
   if(sup==='__nuevo'){
     const nombre=$('#sb_nn').value.trim(); if(!nombre) return toast('Enter the name');
-    const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',documento:alnum($('#sb_nc').value),telefono:$('#sb_nt').value.trim(),profesion:oficio,empresa:S.emp,fotos:[]}).select().single();
+    const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',documento:alnum($('#sb_nc').value),telefono:telGuardar($('#sb_nt').value),profesion:oficio,empresa:S.emp,fotos:[]}).select().single();
     if(error) return toast('Error: '+error.message); sup=data.id; S.suplidores.push(data);
   }
   const d={obra_id:oid,suplidor_id:sup,oficio,categoria:$('#sb_cat').value||null,precio,adelanto:r2(pf($('#sb_ad').value)),inicio:$('#sb_in').value||null,entrega:$('#sb_en').value||null,notas:$('#sb_no').value.trim(),descripcion:$('#sb_de').value.trim(),materiales_contratante:$('#sb_mat').checked,pct_final:Math.min(100,Math.max(0,parseFloat($('#sb_pf').value)||80)),pct_retencion:Math.min(100,Math.max(0,parseFloat($('#sb_pr2').value)||0))};
@@ -3755,11 +3777,11 @@ function dsAsistencia(d1,d2){
 }
 function dsEmpleados(){
   return {t:'Empleados', h:['Nombre','Cédula / Pasaporte','Teléfono','Puesto','Tipo de pago','Sueldo','Activo','Adelantos pendientes'],
-    rows:S.empleados.map(e=>[e.nombre,e.cedula||'',e.telefono||'',e.puesto||'',PAY_ES[e.tipo_sueldo]||e.tipo_sueldo,r2(e.sueldo),e.activo?'Sí':'No',r2(pendAdel(e.id))]), num:[5,7]};
+    rows:S.empleados.map(e=>[e.nombre,fCed(e.cedula),fTel(e.telefono),e.puesto||'',PAY_ES[e.tipo_sueldo]||e.tipo_sueldo,r2(e.sueldo),e.activo?'Sí':'No',r2(pendAdel(e.id))]), num:[5,7]};
 }
 function dsSuplidores(){
   return {t:'Suplidores', h:['Nombre','Tipo','Profesión','RNC / Cédula','Teléfono','Correo','Dirección','Banco','Cuenta','Notas'],
-    rows:S.suplidores.map(s=>[s.nombre,s.tipo==='empresa'?'Empresa':'Particular',s.tipo==='particular'?(s.profesion||''):'',s.documento||'',s.telefono||'',s.correo||'',s.direccion||'',s.banco||'',s.cuenta_banco||'',s.notas||'']),
+    rows:S.suplidores.map(s=>[s.nombre,s.tipo==='empresa'?'Empresa':'Particular',s.tipo==='particular'?(s.profesion||''):'',s.tipo==='empresa'?(s.documento||''):fCed(s.documento),fTel(s.telefono),s.correo||'',s.direccion||'',s.banco||'',s.cuenta_banco||'',s.notas||'']),
     pdf:[0,1,2,3,4,5,7,8]};
 }
 function dsObras(d1,d2){
