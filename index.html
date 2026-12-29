@@ -572,7 +572,7 @@ async function cargar(){
   S.tareas=S.tareas.filter(x=>idn.has(x.nota_id));
   const ido=new Set(S.obras.map(o=>o.id));
   for(const k of ['presupuestos','adicionales','cobros','subcontratos']) S[k]=S[k].filter(x=>ido.has(x.obra_id));
-  S.presPers=S.presPers.filter(delaEmp);
+  S.presPers=S.presPers.filter(delaEmp); S.marcas={};
   S.adicionales.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   S.cobros.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   pintarEmp();
@@ -613,6 +613,7 @@ function render(){
   $('#view').classList.toggle('noanim',!!S.quiet); S.quiet=0;
   $('#view').innerHTML = ({inicio:vInicio,gastos:vGastos,nomina:vNomina,notas:vNotas,galeria:vGaleria,database:vDatabase,budgets:vBudgets,legal:vLegal})[S.tab]();
   if(S.tab==='galeria') cargarGaleria();
+  if(S.tab==='budgets'&&S.bobra) cargarMarcas(S.bobra,S.asM);
   animar(); actBack();
 }
 function seg(opciones, actual, accion){
@@ -1183,8 +1184,9 @@ function abrirDia(f){
     S.diaTmp[e.id]={estado:estadoDe(a), he:Number(a?.horas_extra)||0, pag:!!a?.excusa_pagada, motivo:a?.motivo||'', id:a?.id||null, ob:obrasDe(a).slice()}; });
   const tit=new Date(f+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   abrir(`<div class="h fijo"><h2>${tit}</h2><button class="btn sm sec" onclick="diaTodos()">All present</button></div>
-  ${emps.map(e=>`<div class="dia" id="dr_${e.id}">${filaDia(e)}</div>`).join('')}
+  ${emps.map(e=>`<div class="dia" id="dr_${e.id}">${filaDia(e)}</div><div id="mq_${e.id}"></div>`).join('')}
   <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarDia()">Save</button></div>`);
+  marcasDia(f);
 }
 function filaDia(e){
   const t=S.diaTmp[e.id];
@@ -2328,12 +2330,13 @@ function formEmpleado(id){
     <button class="btn sec" onclick="cerrar()">Cancel</button>
     <button class="btn" onclick="guardarEmpleado('${id||''}')">Save</button>
   </div>
-  ${id?`<div class="card" style="margin-top:16px"><div class="h"><h2>Advances</h2></div>
+  ${id?`<div class="card" style="margin-top:16px"><div class="h"><h2>QR attendance user</h2></div><div id="acc_${id}"><div class="s">Loading…</div></div></div>
+  <div class="card" style="margin-top:16px"><div class="h"><h2>Advances</h2></div>
     <div class="row"><div><label>Amount</label><input id="a_mon" type="number" inputmode="decimal" step="0.01"></div><div><label>Note</label><input id="a_not"></div>
     <button class="btn sm" onclick="guardarAdelanto('${id}')">Add</button></div>
     ${ads.map(a=>`<div class="asis" style="cursor:pointer" onclick="formAdelanto('${a.id}')"><div class="nm">${fecha(a.fecha)} ${esc(a.nota||'')}</div><b>${fmt(a.monto)}</b> ${a.descontado?'<span class="tag">Deducted</span>':'<span class="tag d">Pending</span>'}</div>`).join('')}
   </div>`:''}`);
-  pintarFotos(); pintarID();
+  pintarFotos(); pintarID(); if(id) pintarAcceso(id);
 }
 async function guardarEmpleado(id){
   const d={nombre:$('#e_nom').value.trim(),apodo:$('#e_apo').value.trim()||null,cedula:alnum($('#e_ced').value),telefono:$('#e_tel').value.trim(),puesto:$('#e_pue').value.trim(),
@@ -2574,8 +2577,182 @@ function vBudgets(){
     ${cobrObra(o.id).map(c=>`<div class="item" onclick="formCobro('${o.id}','${c.id}')"><div><div class="t">${fecha(c.fecha)}${c.metodo?' · '+esc(c.metodo):''}</div><div class="s">${esc(c.nota||'')}${c.fotos?.length?' · 📷 '+c.fotos.length:''}</div></div><div class="amt">${fmt(c.monto)}</div></div>`).join('')||'<div class="empty">No payments received yet.</div>'}
     </div>
   </div>
+  ${seccionAsis(o)}
   ${seccionSubs(o)}`;
 }
+/* ---------- QR attendance: check-ins per project ---------- */
+S.marcas={}; S.asM=hoy().slice(0,7);
+const horaM=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/Santo_Domingo',hour:'numeric',minute:'2-digit'});
+const quienM=m=>m.empleado_id||m.subcontrato_id;
+function agrupaMarcas(ms){
+  const g={}; ms.forEach(m=>{ const k=quienM(m)+m.obra_id+m.fecha; (g[k]=g[k]||{nombre:m.nombre,sub:!!m.subcontrato_id,id:quienM(m),obra:m.obra_id,tarde:false})[m.tipo]=m; if(m.tarde) g[k].tarde=true; });
+  return Object.values(g).sort((a,b)=>String(a.entrada?.hora||'').localeCompare(String(b.entrada?.hora||'')));
+}
+async function cargarMarcas(oid,mes){
+  const k=oid+mes; if(S.marcas[k]) return; S.marcas[k]='...';
+  const [y,m]=mes.split('-').map(Number), fin=ymd(new Date(y,m,0));
+  const {data,error}=await sb.from('marcas').select('*').eq('obra_id',oid).gte('fecha',mes+'-01').lte('fecha',fin).order('hora');
+  if(error){ S.marcas[k]=[]; toast('Could not load check-ins: '+error.message); } else S.marcas[k]=data||[];
+  if(S.tab==='budgets'&&S.bobra===oid&&S.asM===mes){ const el=$('#asis_ob'); if(el) el.outerHTML=seccionAsis(S.obras.find(o=>o.id===oid)); }
+}
+function mesAsis(k){ const [y,m]=S.asM.split('-').map(Number); S.asM=ymd(new Date(y,m-1+k,1)).slice(0,7); const o=S.obras.find(x=>x.id===S.bobra); $('#asis_ob').outerHTML=seccionAsis(o); cargarMarcas(o.id,S.asM); }
+function seccionAsis(o){
+  const [y,m]=S.asM.split('-').map(Number), off=(new Date(y,m-1,1).getDay()+6)%7, nd=new Date(y,m,0).getDate();
+  const ms=Array.isArray(S.marcas[o.id+S.asM])?S.marcas[o.id+S.asM]:[];
+  let cel=['M','T','W','T','F','S','S'].map(d=>`<div class="wd">${d}</div>`).join('');
+  for(let i=0;i<off;i++) cel+='<div class="d vac"></div>';
+  for(let d=1;d<=nd;d++){ const f=`${S.asM}-${String(d).padStart(2,'0')}`, g=agrupaMarcas(ms.filter(x=>x.fecha===f));
+    cel+=`<div class="d ${!g.length?'':g.some(x=>x.tarde)?'part':'full'} ${f===hoy()?'hoy':''}" ${g.length?`onclick="verMarcas('${o.id}','${f}')"`:'style="cursor:default"'}><span>${d}</span><span class="c">${g.length||''}</span></div>`; }
+  return `<div class="card" id="asis_ob"><div class="h"><h2>Attendance</h2><button class="btn sm sec" onclick="formQR('${o.id}')">QR &amp; settings</button></div>
+    <div class="h"><button class="btn sm sec" aria-label="Previous month" onclick="mesAsis(-1)">‹</button><div class="t">${new Date(y,m-1,15).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</div><button class="btn sm sec" aria-label="Next month" onclick="mesAsis(1)">›</button></div>
+    <div class="cal">${cel}</div>
+    <div class="s" style="margin-top:8px">${!o.qr_token||o.lat==null?'Set the location and print the QR in “QR &amp; settings”.':'Employees and subcontractors who scanned the QR. Tap a day to see times and photos. Yellow: someone was late.'}</div></div>`;
+}
+function filaMarca(g,conObraN){
+  const foto=(m,l)=>m?`<button data-foto="${esc(m.foto)}" aria-label="${l} photo of ${esc(g.nombre)}" style="border:0;padding:0;width:52px;height:52px;border-radius:50%;background:#e7e9eb;overflow:hidden;flex:none;cursor:pointer"><img alt="" style="width:100%;height:100%;object-fit:cover;opacity:0"></button>`:'';
+  return `<div style="padding:12px 0;border-top:1px solid var(--bd)"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="t">${esc(g.nombre)}</div><div class="s">${g.sub?'Subcontractor':'Employee'}${conObraN?' · '+esc(nomObra(g.obra)):''}</div></div>${g.tarde?chipSub('Late','#fff4c9','#7a5a0d'):''}</div>
+    <div style="display:flex;gap:14px;margin-top:8px">${[['entrada','In'],['salida','Out']].map(([k,l])=>`<div style="flex:1;display:flex;align-items:center;gap:8px">${foto(g[k],l)}<div><div class="s" style="margin:0">${l}</div><b style="font-size:14px;white-space:nowrap">${g[k]?horaM(g[k].hora):'—'}</b></div></div>`).join('')}</div></div>`;
+}
+async function fotosMarcas(raiz){
+  const bs=[...raiz.querySelectorAll('[data-foto]')]; if(!bs.length) return;
+  const us=await urlsMedia(bs.map(b=>b.dataset.foto));
+  bs.forEach((b,i)=>{ if(!us[i]) return; const im=b.querySelector('img'); im.onload=()=>{ im.style.opacity=1; }; im.src=us[i]; b.onclick=e=>{ e.stopPropagation(); visor(us.map(u=>({u,v:false})),i); }; });
+}
+function verMarcas(oid,f){
+  const g=agrupaMarcas((S.marcas[oid+f.slice(0,7)]||[]).filter(x=>x.fecha===f));
+  abrir(`<h2>${new Date(f+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h2><div class="s" style="margin-bottom:10px">${esc(nomObra(oid))}</div>
+  <div class="card">${g.map(x=>filaMarca(x)).join('')}</div><button class="btn sec full" onclick="cerrar()">Close</button>`);
+  fotosMarcas($('#sheetBody'));
+}
+/* Payroll: what each employee scanned that day, under his row */
+async function marcasDia(f){
+  const {data}=await sb.from('marcas').select('*').eq('fecha',f).not('empleado_id','is',null).order('hora');
+  if(S.diaF!==f||$('#sheet').hidden) return;
+  const G=agrupaMarcas(data||[]);
+  S.empleados.forEach(e=>{ const el=$('#mq_'+e.id), g=G.filter(x=>x.id===e.id); if(el&&g.length){ el.innerHTML=g.map(x=>filaMarca(x,true)).join(''); fotosMarcas(el); } });
+}
+/* QR, schedule, location and radius of each project */
+const urlQR=o=>{ const u=new URL('marcar.html',location.href); u.search='?o='+o.qr_token; u.hash=''; return u.href; };
+/* Small QR encoder (level M, up to 106 characters), so the QR never depends on another site */
+function matrizTexto(t){
+  const B=[...new TextEncoder().encode(t)], v=B.length<=84?5:6; if(B.length>106) throw new Error('The QR link is too long');
+  const [ec,nb,dl]=v===5?[24,2,43]:[16,4,27], tot=nb*dl, n=17+4*v;
+  let bits='0100'+B.length.toString(2).padStart(8,'0')+B.map(b=>b.toString(2).padStart(8,'0')).join(''); bits+='0'.repeat(Math.min(4,tot*8-bits.length)); while(bits.length%8) bits+='0';
+  const D=bits.match(/.{8}/g).map(x=>parseInt(x,2)); for(let i=0;D.length<tot;i++) D.push(i%2?17:236);
+  const E=[],L=[]; for(let i=0,x=1;i<255;i++){ E[i]=x; L[x]=i; x<<=1; if(x>255) x^=285; } const mul=(a,b)=>a&&b?E[(L[a]+L[b])%255]:0;
+  let G=[1]; for(let i=0;i<ec;i++){ const g=Array(G.length+1).fill(0); G.forEach((c,j)=>{ g[j]^=c; g[j+1]^=mul(c,E[i]); }); G=g; }
+  const bl=[],ecs=[]; for(let b=0;b<nb;b++){ const d=D.slice(b*dl,b*dl+dl), r=d.concat(Array(ec).fill(0)); for(let i=0;i<dl;i++){ const c=r[i]; if(c) G.forEach((g,j)=>{ r[i+j]^=mul(g,c); }); } bl.push(d); ecs.push(r.slice(dl)); }
+  const out=[]; for(let i=0;i<dl;i++) bl.forEach(b=>out.push(b[i])); for(let i=0;i<ec;i++) ecs.forEach(b=>out.push(b[i]));
+  const S_=out.map(x=>x.toString(2).padStart(8,'0')).join('')+'0000000', base=Array.from({length:n},()=>Array(n).fill(null));
+  const set=(r,c,x)=>{ if(r>=0&&c>=0&&r<n&&c<n) base[r][c]=x?1:0; };
+  for(const [a,b] of [[0,0],[0,n-7],[n-7,0]]) for(let r=-1;r<8;r++) for(let c=-1;c<8;c++) set(a+r,b+c,r>=0&&r<7&&c>=0&&c<7&&(r%6===0||c%6===0||(r>1&&r<5&&c>1&&c<5)));
+  for(let i=8;i<n-8;i++){ base[6][i]=base[i][6]=(i+1)%2; }
+  for(let r=-2;r<3;r++) for(let c=-2;c<3;c++) set(n-7+r,n-7+c,Math.max(Math.abs(r),Math.abs(c))!==1);
+  const fmtB=(M,m)=>{ let d=m<<10; for(let i=14;i>9;i--) if(d>>i&1) d^=1335<<(i-10); const f=(m<<10|d)^21522, g=i=>f>>i&1;
+    for(let i=0;i<6;i++) M[i][8]=g(i); M[7][8]=g(6); M[8][8]=g(7); M[8][7]=g(8); for(let i=9;i<15;i++) M[8][14-i]=g(i);
+    for(let i=0;i<8;i++) M[8][n-1-i]=g(i); for(let i=8;i<15;i++) M[n-15+i][8]=g(i); M[n-8][8]=1; };
+  fmtB(base,0);
+  const MK=[(r,c)=>(r+c)%2,(r)=>r%2,(r,c)=>c%3,(r,c)=>(r+c)%3,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2,(r,c)=>r*c%2+r*c%3,(r,c)=>(r*c%2+r*c%3)%2,(r,c)=>((r+c)%2+r*c%3)%2];
+  let mejor=null,pm=1e9;
+  MK.forEach((mk,m)=>{ const M=base.map(f=>f.slice()); let k=0, up=true;
+    for(let c=n-1;c>0;c-=2){ if(c===6) c--; for(let i=0;i<n;i++){ const r=up?n-1-i:i; for(const x of [c,c-1]) if(base[r][x]===null) M[r][x]=(+S_[k++])^(mk(r,x)===0?1:0); } up=!up; }
+    fmtB(M,m); let p=0; const T=M[0].map((_,c)=>M.map(f=>f[c]));
+    for(const X of [M,T]) for(const f of X){ const s=f.join(''); (s.match(/0{5,}|1{5,}/g)||[]).forEach(q=>{ p+=q.length-2; }); for(let i=0;i<n-10;i++){ const q=s.substr(i,11); if(q==='10111010000'||q==='00001011101') p+=40; } }
+    for(let r=0;r<n-1;r++) for(let c=0;c<n-1;c++) if(M[r][c]===M[r][c+1]&&M[r][c]===M[r+1][c]&&M[r][c]===M[r+1][c+1]) p+=3;
+    p+=Math.floor(Math.abs(M.flat().reduce((a,b)=>a+b,0)/(n*n)*100-50)/5)*10; if(p<pm){ pm=p; mejor=M; } });
+  return mejor;
+}
+function matrizQR(o){ const M=matrizTexto(urlQR(o)); return {getModuleCount:()=>M.length,isDark:(r,c)=>!!M[r][c]}; }
+function pintarQR(o){
+  const el=$('#qr_box'); if(!el||!o.qr_token) return;
+  try{ const q=matrizQR(o), n=q.getModuleCount(); let d=''; for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) d+=`M${c} ${r}h1v1h-1z`;
+    el.innerHTML=`<svg viewBox="-2 -2 ${n+4} ${n+4}" width="150" height="150" shape-rendering="crispEdges" role="img" aria-label="Attendance QR"><path d="${d}" fill="#23272b"/></svg>`; }
+  catch(e){ el.textContent=e.message; }
+}
+const subsQR=oid=>subsObra(oid).filter(s=>(s.estado||'proceso')==='proceso');
+function formQR(id){
+  const o=S.obras.find(x=>x.id===id), sups=S.suplidores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)), act=subsQR(id);
+  abrir(`<h2>${esc(o.nombre)}</h2><div class="s" style="margin-bottom:12px">Attendance settings</div>
+  <div class="card" style="display:flex;gap:14px;align-items:center"><div id="qr_box" class="s" style="width:150px;min-height:150px;flex:none;display:flex;align-items:center;justify-content:center;text-align:center">${o.qr_token?'Loading…':'No QR yet'}</div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:8px">${o.qr_token?`<button class="btn" onclick="imprimirQR('${id}')">Print QR</button><button class="btn" style="background:#ffe3c7;color:#6b4218" onclick="renovarQR('${id}')">Renew QR</button>`:`<button class="btn" onclick="renovarQR('${id}')">Create QR</button>`}</div></div>
+  <div class="card"><div class="h"><h2>Schedule for this project</h2></div>
+    <div class="row"><div><label>Entry</label><input type="time" id="q_he" value="${horaObra(o,'e')}" oninput="tardeQR()"></div><div><label>Exit</label><input type="time" id="q_hs" value="${horaObra(o,'s')}"></div></div>
+    <label>Grace period (minutes)</label><input type="number" id="q_gr" inputmode="numeric" min="0" max="60" step="1" value="${o.gracia_min??10}" oninput="tardeQR()">
+    <div class="s" id="q_tarde" style="margin-top:8px;font-weight:600;color:#2e6e53"></div>
+    <div class="s" style="margin-top:4px">The schedule is also used in contracts and in the itinerary.</div></div>
+  <div class="card"><div class="h"><h2>GPS radius</h2><b style="font-size:18px" id="q_rl">${o.radio_m??150} m</b></div>
+    <input type="range" id="q_ra" min="50" max="500" step="10" value="${o.radio_m??150}" aria-label="GPS radius in meters" oninput="$('#q_rl').textContent=this.value+' m'" style="padding:0;border:0;accent-color:#4a9d86">
+    <label>Project location</label><input id="q_co" placeholder="18.470000, -69.930000" value="${o.lat!=null&&o.lng!=null?o.lat+', '+o.lng:''}">
+    <button class="btn sec full" id="q_ub" style="margin-top:8px" onclick="ubicarQR()">Use my current location</button>
+    <div class="s" style="margin-top:6px">Tap it while standing at the project, or paste the coordinates from Google Maps. Without a location nobody can check in.</div></div>
+  <div class="row" style="margin:4px 0 16px"><button class="btn sec" onclick="cerrarSeguro()">Cancel</button><button class="btn" onclick="guardarQR('${id}')">Save</button></div>
+  <div class="card"><div class="h"><h2>Subcontractors on this QR</h2></div>
+    ${act.map(s=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div class="t">${esc(supDe(s).nombre)}</div><div class="s">${esc(s.oficio||'')}</div></div>`).join('')||'<div class="s">None in progress yet.</div>'}
+    <div class="s" style="margin-top:10px">Everyone in progress shows up. To add one without a price yet:</div>
+    <label>Name</label><select id="q_su" onchange="$('#q_nn').hidden=this.value!=='__nuevo';const p=S.suplidores.find(x=>x.id===this.value);if(p&&p.profesion)$('#q_of').value=p.profesion"><option value=""></option>${sups.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
+    <input id="q_nn" placeholder="Full name" style="margin-top:8px" hidden>
+    <label>Trade</label><input id="q_of" placeholder="Pintura, plomería…"><button class="btn sec full" id="q_ad" style="margin-top:10px" onclick="subRapido('${id}')">Add to this QR</button></div>`);
+  tardeQR(); pintarQR(o);
+}
+function tardeQR(){ const [h,m]=($('#q_he').value||'08:00').split(':').map(Number), t=(h*60+m+(parseInt($('#q_gr').value)||0))%1440; $('#q_tarde').textContent='Late after '+(Math.floor(t/60)%12||12)+':'+String(t%60).padStart(2,'0')+(t<720?' AM':' PM'); }
+function ubicarQR(){
+  const b=$('#q_ub'); if(!navigator.geolocation) return toast('This device has no location'); b.disabled=true; b.textContent='Finding your location…';
+  const fin=()=>{ if($('#q_ub')){ $('#q_ub').disabled=false; $('#q_ub').textContent='Use my current location'; } };
+  navigator.geolocation.getCurrentPosition(p=>{ fin(); const c=$('#q_co'); if(!c) return; if(p.coords.accuracy>60) return toast('Location not precise enough ('+Math.round(p.coords.accuracy)+' m). Try outdoors.',4000); c.value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6); toast('Location ready. Tap Save.'); },
+    ()=>{ fin(); toast('Allow location access and try again',4000); },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+}
+async function guardarQR(id){
+  const t=$('#q_co').value.trim(), m=t.match(/^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/);
+  if(t&&(!m||Math.abs(+m[1])>90||Math.abs(+m[2])>180)) return toast('Check the coordinates. Example: 18.470000, -69.930000',4000);
+  const d={hora_entrada:$('#q_he').value||'08:00',hora_salida:$('#q_hs').value||'17:00',gracia_min:Math.min(60,Math.max(0,parseInt($('#q_gr').value)||0)),radio_m:Number($('#q_ra').value),lat:m?+m[1]:null,lng:m?+m[2]:null};
+  await guardar('obras',id,d);
+}
+async function renovarQR(id){
+  const o=S.obras.find(x=>x.id===id);
+  if(o.qr_token&&await preguntar('The current QR will stop working right away and you will need to print the new one. Renew it?','Renew','Cancel')!==true) return;
+  const tk=[...crypto.getRandomValues(new Uint8Array(18))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const {data,error}=await sb.from('obras').update({qr_token:tk}).eq('id',id).select('id'); if(error||!data?.length) return toast('Error: '+(error?.message||'not saved'));
+  const v=['q_he','q_hs','q_gr','q_ra','q_co'].map(k=>[k,$('#'+k)?.value]); o.qr_token=tk; formQR(id); v.forEach(([k,x])=>{ if(x!=null) $('#'+k).value=x; }); $('#q_rl').textContent=$('#q_ra').value+' m'; tardeQR(); toast('QR ready');
+}
+async function imprimirQR(id){
+  const o=S.obras.find(x=>x.id===id); if(o.lat==null) return toast('Set the project location and save first',3500);
+  if(!window.jspdf) return toast('Could not load the PDF tool. Check your connection.');
+  let q; try{ q=matrizQR(o); }catch(e){ return toast(e.message); }
+  const doc=new jspdf.jsPDF({unit:'mm',format:'letter'}), W=215.9, L=130, n=q.getModuleCount(), u=L/n, x=(W-L)/2, y=78;
+  doc.setFont('helvetica','bold'); doc.setFontSize(34); doc.text('Marca tu asistencia',W/2,38,{align:'center'});
+  doc.setFontSize(22); doc.text(doc.splitTextToSize(o.nombre,180).slice(0,1),W/2,52,{align:'center'});
+  doc.setFillColor(0,0,0); for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) doc.rect(x+c*u,y+r*u,u+.03,u+.03,'F');
+  doc.setFont('helvetica','normal'); doc.setFontSize(17); doc.text('Escanea con la cámara de tu celular',W/2,226,{align:'center'}); doc.text('al llegar y al salir de la obra.',W/2,235,{align:'center'});
+  await descargar(doc.output('blob'),'QR asistencia - '+o.nombre.replace(/[^\p{L}\p{N} ._-]/gu,'')+'.pdf');
+}
+async function subRapido(oid){
+  const b=$('#q_ad'); if(b.disabled) return; let sup=$('#q_su').value; const oficio=$('#q_of').value.trim(), nombre=$('#q_nn').value.trim();
+  if(!sup) return toast('Choose the subcontractor'); if(sup==='__nuevo'&&!nombre) return toast('Enter the name'); if(!oficio) return toast('Enter the trade');
+  if(subsQR(oid).some(s=>s.suplidor_id===sup)) return toast('Already on this QR');
+  b.disabled=true;
+  if(sup==='__nuevo'){ const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',profesion:oficio,empresa:S.emp,fotos:[]}).select().single(); if(error){ b.disabled=false; return toast('Error: '+error.message); } sup=data.id; S.suplidores.push(data); }
+  const {error}=await sb.from('subcontratos').insert({obra_id:oid,suplidor_id:sup,oficio,categoria:catSugerida(oficio)||null,precio:0,adelanto:0,inicio:hoy(),estado:'proceso',multas:[]});
+  if(error){ b.disabled=false; return toast('Error: '+error.message); }
+  await cargar(); formQR(oid); toast('Added');
+}
+/* Employee user for the QR page (it only lets him check in; he never enters this app) */
+async function pintarAcceso(id){
+  const {data,error}=await sb.rpc('lista_accesos'), el=$('#acc_'+id); if(!el) return;
+  if(error){ el.innerHTML='<div class="s">Could not load. '+esc(error.message)+'</div>'; return; }
+  const a=(data||[]).find(x=>x.empleado_id===id), e=S.empleados.find(x=>x.id===id);
+  const sug=String(e?.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/\s+/).slice(0,2).join('.').replace(/[^a-z0-9.]/g,'');
+  el.innerHTML=`<div class="s">${a?(a.conectado?'Signed in on his phone.':'Created. He has not signed in yet.'):'He signs in once on his phone and can only check in.'}</div>
+  <div class="row"><div><label>User</label><input id="ac_u" autocomplete="off" autocapitalize="none" autocorrect="off" value="${esc(a?.usuario||sug)}"></div><div><label>${a?'New password':'Password'}</label><input id="ac_c" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="6 or more characters"></div></div>
+  <div class="row" style="margin-top:10px">${a?`<button class="btn sm bad" onclick="quitarAcceso('${id}')">Remove</button>`:''}<button class="btn sm" onclick="guardarAcceso('${id}')">${a?'Change password':'Create user'}</button></div>`;
+}
+async function guardarAcceso(id){
+  const u=$('#ac_u').value.trim().toLowerCase(), c=$('#ac_c').value;
+  if(!/^[a-z0-9._-]{3,30}$/.test(u)) return toast('User: 3 to 30 letters, numbers or dots'); if(c.length<6) return toast('Password: 6 or more characters');
+  const {error}=await sb.rpc('fijar_acceso',{p_empleado:id,p_usuario:u,p_clave:c}); if(error) return toast(error.code==='23505'?'That user is already taken':'Error: '+error.message);
+  await pintarAcceso(id); toast('User ready. Give him the user and password.',4000);
+}
+async function quitarAcceso(id){ if(await preguntar('Remove his user? He will not be able to check in.','Remove','Cancel')!==true) return; const {error}=await sb.rpc('quitar_acceso',{p_empleado:id}); if(error) return toast('Error: '+error.message); await pintarAcceso(id); toast('User removed'); }
+
 /* ---------- Legal: contracts ---------- */
 function vLegal(){
   S.lgF=S.lgF||'todos';

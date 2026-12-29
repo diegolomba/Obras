@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#d8eafc">
+<title>Marcar asistencia · CMS</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+:root{--cielo:#d8eafc;--aro:#bfe9d5;--tx:#23272b;--mut:#5f666d}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{background:#fff}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--cielo);color:var(--tx);font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-weight:500;-webkit-text-size-adjust:100%;transition:background .4s}
+body.salida{--cielo:#dcd8f7;--aro:#dcd8f7}
+#sol{fill:#ffe08a;transition:transform .8s,fill .8s}body.salida #sol{fill:#ffb48f;transform:translate(234px,10px)}
+button,input{font-family:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s}button:active{transform:scale(.98)}button:disabled{cursor:default;transform:none}
+:focus-visible{outline:3px solid #33383d;outline-offset:3px}
+.hero{position:relative;flex:none;height:calc(336px + env(safe-area-inset-top));padding:calc(18px + env(safe-area-inset-top)) 24px 0;overflow:hidden}
+.city{position:absolute;left:0;bottom:0;width:100%;height:170px}
+.hero>div{position:relative}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.obra{background:#fff;border-radius:20px;padding:7px 14px;font-size:14px;line-height:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cab{text-align:center;padding-top:12px}h1{margin:0;font-size:20px;line-height:26px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hora{font-size:clamp(42px,13.800vw,54px);line-height:62px;font-weight:800;letter-spacing:-2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#fecha{font-size:14px;line-height:20px;font-weight:600;color:#4a5158}
+main{position:relative;flex:1;margin-top:-26px;background:#fff;border-radius:34px 34px 0 0;padding:24px 24px calc(24px + env(safe-area-inset-bottom))}
+main>div{max-width:440px;margin:0 auto;height:100%;display:flex;flex-direction:column;min-height:400px}
+h2{margin:4px 0 18px;font-size:20px;line-height:26px;font-weight:800;text-align:center}
+.nota{font-size:14px;line-height:20px;color:var(--mut);text-align:center;margin:0}
+.tipo{border:0;border-radius:26px;padding:20px;display:flex;align-items:center;gap:16px;text-align:left;width:100%;margin-bottom:14px}
+.tipo i{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.tipo span{flex:1}.tipo b{display:block;font-size:18px;line-height:24px;font-weight:800}.tipo small{font-size:14px;line-height:19px}
+.per{border:0;border-radius:22px;background:#f5f6f7;padding:10px 16px 10px 10px;display:flex;align-items:center;gap:14px;text-align:left;width:100%;margin-bottom:10px}
+.per i{width:48px;height:48px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font:inherit;font-size:18px;font-weight:800}
+.per span{flex:1;min-width:0}.per b{display:block;font-size:16px;line-height:22px;font-weight:700}.per small{font-size:14px;line-height:19px;color:var(--mut)}
+.slots{display:flex;gap:10px}.slot{flex:1;border-radius:18px;padding:11px 16px;font-size:13px;line-height:18px;font-weight:600}.slot b{display:block;font-size:18px;line-height:24px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.e{background:#eef7f2;color:#235a3e}.e.on{background:#d3f1e2}.s{background:#f3f2fb;color:#463f7a}.s.on{background:#dcd8f7}
+.medio{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px 0}
+.bola{position:relative;width:172px;height:172px;border-radius:50%;border:8px solid var(--aro);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;padding:0}
+.bola img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.bola em{position:absolute;right:-4px;bottom:-4px;width:52px;height:52px;border:5px solid #fff;border-radius:50%;background:#2f8f62;color:#fff;display:flex;align-items:center;justify-content:center}
+.link{border:0;background:none;color:#4a5158;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;text-decoration:underline;text-underline-offset:4px}
+.btn{border:0;border-radius:30px;min-height:60px;font-size:18px;font-weight:800;width:100%;background:#2a7d56;color:#fff;padding:0 20px}
+body.salida .btn.m{background:#5b52a3}.btn:disabled{background:#eceef0!important;color:var(--mut)}
+.grande{font-size:24px;line-height:30px;font-weight:800;padding-top:4px}.det{font-size:16px;line-height:22px;color:#4a5158}
+label{display:block;font-size:14px;font-weight:700;margin-bottom:14px}label input{display:block;width:100%;height:54px;margin-top:6px;border:0;border-radius:18px;background:#f5f6f7;padding:0 18px;font-size:17px;font-weight:600}
+.err{background:#fde8e6;color:#8c2f25;border-radius:18px;padding:12px 16px;font-size:15px;line-height:21px;font-weight:600;text-align:center;margin-bottom:12px}
+#cam{position:fixed;inset:0;background:#1c1f22;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;z-index:5}
+#cam video{width:min(78vw,48vh);height:min(78vw,48vh);border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#33383d}
+#cam p{margin:0;font-size:17px;font-weight:700}#disp{width:82px;height:82px;border-radius:50%;border:6px solid #fff;background:#a8e6cf}#cam .link{color:#fff}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero"><svg viewBox="0 0 390 170" class="city" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<circle id="sol" cx="118" cy="52" r="30"></circle>
+<g fill="#ffffff" opacity=".75"><rect x="28" y="22" width="62" height="14" rx="7"></rect><rect x="44" y="12" width="30" height="16" rx="8"></rect><rect x="250" y="8" width="54" height="12" rx="6"></rect></g>
+<g fill="#ffffff" opacity=".5"><rect x="0" y="92" width="44" height="90" rx="6"></rect><rect x="118" y="78" width="36" height="100" rx="6"></rect><rect x="222" y="86" width="40" height="90" rx="6"></rect><rect x="344" y="74" width="50" height="100" rx="6"></rect></g>
+<rect x="26" y="70" width="58" height="110" rx="8" fill="#8EC5FC"></rect><rect x="146" y="44" width="62" height="130" rx="8" fill="#A8E6CF"></rect><rect x="92" y="98" width="46" height="80" rx="8" fill="#FFD3A5"></rect><rect x="296" y="88" width="56" height="90" rx="8" fill="#FFD3A5"></rect>
+<g fill="#ffffff" opacity=".8"><rect x="35" y="82" width="7" height="9" rx="2"></rect><rect x="35" y="99" width="7" height="9" rx="2"></rect><rect x="35" y="116" width="7" height="9" rx="2"></rect><rect x="50" y="82" width="7" height="9" rx="2"></rect><rect x="50" y="99" width="7" height="9" rx="2"></rect><rect x="50" y="116" width="7" height="9" rx="2"></rect><rect x="65" y="82" width="7" height="9" rx="2"></rect><rect x="65" y="99" width="7" height="9" rx="2"></rect><rect x="65" y="116" width="7" height="9" rx="2"></rect><rect x="156" y="57" width="7" height="9" rx="2"></rect><rect x="156" y="74" width="7" height="9" rx="2"></rect><rect x="156" y="91" width="7" height="9" rx="2"></rect><rect x="156" y="108" width="7" height="9" rx="2"></rect><rect x="171" y="57" width="7" height="9" rx="2"></rect><rect x="171" y="74" width="7" height="9" rx="2"></rect><rect x="171" y="91" width="7" height="9" rx="2"></rect><rect x="171" y="108" width="7" height="9" rx="2"></rect><rect x="186" y="57" width="7" height="9" rx="2"></rect><rect x="186" y="74" width="7" height="9" rx="2"></rect><rect x="186" y="91" width="7" height="9" rx="2"></rect><rect x="186" y="108" width="7" height="9" rx="2"></rect><rect x="101" y="109" width="7" height="9" rx="2"></rect><rect x="101" y="126" width="7" height="9" rx="2"></rect><rect x="116" y="109" width="7" height="9" rx="2"></rect><rect x="116" y="126" width="7" height="9" rx="2"></rect><rect x="305" y="100" width="7" height="9" rx="2"></rect><rect x="305" y="117" width="7" height="9" rx="2"></rect><rect x="320" y="100" width="7" height="9" rx="2"></rect><rect x="320" y="117" width="7" height="9" rx="2"></rect><rect x="335" y="100" width="7" height="9" rx="2"></rect><rect x="335" y="117" width="7" height="9" rx="2"></rect></g>
+<g stroke="#5b636b" stroke-width="3" stroke-linecap="round" fill="none"><path d="M240 170V34M226 34h100M240 18v16M240 18l70 16M240 18l-14 16M302 34v26"></path><path d="M233 60l14 14M247 60l-14 14M233 88l14 14M247 88l-14 14M233 116l14 14M247 116l-14 14" stroke-width="2"></path></g>
+<rect x="291" y="60" width="22" height="13" rx="3" fill="#f3a86b"></rect></svg>
+<div class="top"><svg viewBox="0 0 84 66" width="38" height="30" role="img" aria-label="CMS"><rect x="2" y="24" width="20" height="34" rx="4" fill="#6fb1f3"></rect><rect x="28" y="2" width="20" height="56" rx="4" fill="#7fd0b0"></rect><rect x="54" y="14" width="20" height="44" rx="4" fill="#fbb978"></rect><rect x="0" y="62" width="78" height="4" rx="2" fill="#33383d"></rect></svg><div class="obra" id="obra" hidden></div></div>
+<div class="cab"><h1 id="saludo">Bienvenido</h1><div id="hora" aria-live="off">&nbsp;</div><div id="fecha"></div></div>
+</header>
+<main><div id="v" aria-live="polite"><div class="medio"><p class="nota">Cargando…</p></div></div></main>
+<div id="cam" role="dialog" aria-label="Tomar foto" hidden><p>Mira a la cámara</p><video id="vid" playsinline muted autoplay></video><button id="disp" aria-label="Tomar foto"></button><button class="link" id="camx">Cancelar</button></div>
+<script>
+const API='https://unmikmufvkhfxpxijjrc.supabase.co/functions/v1/marcaje', LL='cms_marca', TZ='America/Santo_Domingo';
+const $=s=>document.querySelector(s), esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=(p,z,w)=>`<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="${w||1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I={cam:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',per:'<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.700 2 7.500 6"/>',hat:'<path d="M4 16a8 8 0 0 1 16 0"/><path d="M2.5 16h19v3h-19z"/><path d="M10 8.300V5h4v3.300"/>',fl:'<path d="M9 5l7 7-7 7"/>',ok:'<path d="M5.500 12.500l4.300 4.300 8.700-9"/>'};
+const MSG={qr:'Este QR ya no sirve. Pídele al encargado el código nuevo.',persona:'Ya no apareces en esta obra. Avísale al encargado.',sesion:'Tu sesión terminó. Entra otra vez con tu usuario.',sin_ubicacion:'Esta obra todavía no tiene su ubicación puesta. Avísale al encargado.',ya_marcado:'Esa marca ya estaba guardada.',gps:'No pudimos leer tu ubicación. Activa el GPS y prueba otra vez.',gps_impreciso:'La ubicación no es exacta. Activa “Ubicación exacta”, sal a un lugar abierto y prueba otra vez.',foto:'La foto no salió bien. Tómala de nuevo.',clave:'Usuario o contraseña incorrectos.',bloqueado:'Demasiados intentos. Espera 15 minutos.',red:'No hay conexión. Revisa tu internet y prueba otra vez.',servidor:'Algo falló de nuestro lado. Prueba otra vez en un momento.'};
+const msg=r=>r.error==='lejos'?`Estás a unos ${r.metros} metros de la obra. Tienes que estar en la obra para marcar.`:(MSG[r.error]||MSG.servidor);
+const qr=new URLSearchParams(location.search).get('o')||'';
+let token=null, sub=null, st={}, foto=null, dif=0, flujo=null, ocupado=false;
+try{ token=localStorage.getItem(LL); }catch(e){}
+const guardaToken=t=>{ token=t; try{ t?localStorage.setItem(LL,t):localStorage.removeItem(LL); }catch(e){} };
+const fH=(ms,s)=>new Date(ms).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',...(s?{second:'2-digit'}:{})}).replace(/\s?AM/,' a. m.').replace(/\s?PM/,' p. m.');
+function reloj(){ const n=Date.now()+dif; $('#hora').textContent=fH(n,true); const f=new Date(n).toLocaleDateString('es',{timeZone:TZ,weekday:'long',day:'numeric',month:'long'}); $('#fecha').textContent=f[0].toUpperCase()+f.slice(1); }
+async function api(d){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),30000);
+  try{ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({qr,...d}),signal:c.signal}); return await r.json(); }
+  catch(e){ return {error:'red'}; } finally{ clearTimeout(t); }
+}
+const pinta=h=>{ $('#v').innerHTML=h; };
+const err=r=>r?`<div class="err" role="alert">${esc(typeof r==='string'?r:msg(r))}</div>`:'';
+function cabeza(){ $('#saludo').textContent=st.persona?'Bienvenido, '+st.persona.split(/\s+/)[0]:'Bienvenido'; if(st.obra){ $('#obra').textContent=st.obra; $('#obra').hidden=false; } document.body.classList.toggle('salida',!!st.persona&&(st.siguiente==='salida'||!!st.salida)); }
+async function info(extra){ const t0=Date.now(), r=await api({accion:'info',...(sub?{sub}:{token}),...extra}); if(r.ahora) dif=r.ahora-(t0+Date.now())/2; if(!r.error) st=r; reloj(); return r; }
+async function inicio(e){
+  sub=null; foto=null; st={}; const r=await info();
+  if(r.error) return falla(r);
+  if(r.sesion===false) guardaToken(null);
+  cabeza(); r.persona?marcar(e):elegir(e);
+}
+function falla(r){ cabeza(); pinta(`<div class="medio">${err(r)}${r.error==='qr'?'':'<button class="link" onclick="inicio()">Probar otra vez</button>'}</div>`); }
+function elegir(e){
+  sub=null; foto=null; delete st.persona; delete st.siguiente; delete st.salida; cabeza();
+  pinta(`${err(e)}<h2>¿Quién va a marcar?</h2>
+  <button class="tipo" style="background:#e6f1fd;color:#2b4f73" onclick="entrar()"><i style="background:#c9e1fb">${svg(I.per,32,1.6)}</i><span><b>Soy empleado</b><small>Entras con tu usuario</small></span>${svg(I.fl,20,2)}</button>
+  <button class="tipo" style="background:#fff0e0;color:#6b4218" onclick="nombres()"><i style="background:#ffdcb8">${svg(I.hat,32,1.6)}</i><span><b>Soy subcontratista</b><small>Solo eliges tu nombre</small></span>${svg(I.fl,20,2)}</button>`);
+}
+function entrar(e,u){
+  pinta(`<h2>Entra con tu usuario</h2>${err(e)}<form onsubmit="event.preventDefault();login(this)"><label>Usuario<input name="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${esc(u||'')}"></label><label>Contraseña<input name="c" type="password" autocomplete="current-password" required></label><button class="btn" style="margin-top:6px">Entrar</button></form><div style="text-align:center;padding-top:8px"><button class="link" onclick="elegir()">Volver</button></div>`);
+}
+async function login(f){
+  if(ocupado) return; ocupado=true; const b=f.querySelector('button'), u=f.u.value; b.disabled=true; b.textContent='Entrando…';
+  const r=await api({accion:'login',usuario:u,clave:f.c.value}); ocupado=false;
+  if(r.error) return r.error==='qr'?falla(r):entrar(r,u);
+  guardaToken(r.token); sub=null; const i=await info();
+  if(i.error) return falla(i);
+  if(!i.persona){ guardaToken(null); return entrar('Tu usuario no está activo en esta obra. Avísale al encargado.',u); }
+  cabeza(); marcar();
+}
+async function nombres(){
+  pinta('<div class="medio"><p class="nota">Cargando…</p></div>');
+  const r=await api({accion:'info',lista:true}); if(r.error) return falla(r);
+  const C=['#c9e1fb','#fbe8a6','#c6eedd','#ffdcb8','#dcd8f7'], L=r.subs||[];
+  pinta(`<h2>Elige tu nombre</h2>${L.map((p,i)=>`<button class="per" data-id="${esc(p.id)}"><i style="background:${C[i%C.length]}">${esc((p.nombre||'?')[0].toUpperCase())}</i><span><b>${esc(p.nombre)}</b><small>${esc(p.oficio)}</small></span>${svg(I.fl,20,2)}</button>`).join('')}<p class="nota" style="padding-top:8px">${L.length?'¿No sales en la lista? Avísale al encargado.':'Todavía no hay subcontratistas en esta obra. Avísale al encargado.'}</p><div style="text-align:center"><button class="link" onclick="elegir()">Volver</button></div>`);
+  $('#v').querySelectorAll('.per').forEach(b=>b.onclick=async()=>{ sub=b.dataset.id; const i=await info(); if(i.error) return falla(i); cabeza(); marcar(); });
+}
+const slots=()=>`<div class="slots"><div class="slot e ${st.entrada?'on':''}">Entrada<b>${st.entrada?fH(st.entrada):'Sin marcar'}</b></div><div class="slot s ${st.salida?'on':''}">Salida<b>${st.salida?fH(st.salida):'Sin marcar'}</b></div></div>`;
+const otro=()=>`<div style="text-align:center"><button class="link" onclick="otraPersona()">No soy ${esc(st.persona.split(/\s+/)[0])}</button></div>`;
+function otraPersona(){ if(!sub) guardaToken(null); elegir(); }
+function marcar(e){
+  if(!st.siguiente) return pinta(`${slots()}<div class="medio"><div class="grande">Ya marcaste todo por hoy</div><div class="det">Tu entrada y tu salida están guardadas.</div></div>${otro()}`);
+  const v=st.siguiente;
+  pinta(`${slots()}<div class="medio">${foto?`<div class="bola"><img alt="Tu foto" src="data:image/jpeg;base64,${foto}"></div><button class="link" onclick="camara()">Repetir foto</button>`:`<button class="bola" onclick="camara()">${svg(I.cam,46,1.5)}Tomar foto</button><p class="nota">Primero la foto, luego marcas</p>`}</div>${err(e)}<button class="btn m" id="bm" onclick="enviar()" ${foto?'':'disabled'}>Marcar ${v}</button>${foto?'':otro()}`);
+}
+async function camara(){
+  if(!navigator.mediaDevices?.getUserMedia) return marcar('Abre este enlace en Safari o Chrome para usar la cámara.');
+  try{ flujo=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}},audio:false}); }
+  catch(e){ return marcar('Necesitamos tu permiso para usar la cámara. Actívalo en los ajustes del navegador y prueba otra vez.'); }
+  $('#vid').srcObject=flujo; $('#cam').hidden=false; try{ await $('#vid').play(); }catch(e){} $('#disp').focus();
+}
+function cierraCam(){ flujo?.getTracks().forEach(t=>t.stop()); flujo=null; $('#vid').srcObject=null; $('#cam').hidden=true; }
+$('#camx').onclick=()=>{ cierraCam(); marcar(); };
+$('#disp').onclick=()=>{
+  const v=$('#vid'), l=Math.min(v.videoWidth,v.videoHeight); if(!l) return;
+  const c=document.createElement('canvas'); c.width=c.height=640; c.getContext('2d').drawImage(v,(v.videoWidth-l)/2,(v.videoHeight-l)/2,l,l,0,0,640,640);
+  foto=c.toDataURL('image/jpeg',.78).split(',')[1]; cierraCam(); marcar();
+};
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ if(flujo){ cierraCam(); marcar(); } } else if(!ocupado&&!foto&&st.persona) info().then(r=>{ if(r.error) falla(r); else if(r.sesion===false) inicio({error:'sesion'}); else { cabeza(); if(!foto&&!flujo) marcar(); } }); });
+const donde=()=>new Promise(ok=>{ if(!navigator.geolocation) return ok(null);
+  let mejor=null, id, fin=()=>{ navigator.geolocation.clearWatch(id); clearTimeout(t); ok(mejor); };
+  const t=setTimeout(fin,12000);
+  id=navigator.geolocation.watchPosition(p=>{ if(!mejor||p.coords.accuracy<mejor.accuracy) mejor=p.coords; if(mejor.accuracy<=30) fin(); },e=>{ if(e.code===1){ mejor=null; fin(); } },{enableHighAccuracy:true,maximumAge:0,timeout:12000}); });
+async function enviar(){
+  if(ocupado||!foto) return; ocupado=true; const b=$('#bm'), tipo=st.siguiente; b.disabled=true; b.textContent='Buscando tu ubicación…';
+  const p=await donde(); if(!p){ ocupado=false; return marcar('Necesitamos tu ubicación para marcar. Dale permiso al navegador y activa el GPS.'); }
+  b.textContent='Guardando…';
+  const r=await api({accion:'marcar',...(sub?{sub}:{token}),tipo,lat:p.latitude,lng:p.longitude,prec:p.accuracy,foto}); ocupado=false;
+  if(r.error==='sesion') return inicio(r);
+  if(r.error==='ya_marcado'){ foto=null; const i=await info(); if(i.error) return falla(i); cabeza(); return marcar(r); }
+  if(r.error==='qr'||r.error==='persona') return falla(r);
+  if(r.error){ if(r.error==='foto') foto=null; return marcar(r); }
+  st[tipo]=r.hora; const f=foto, n=esc(st.persona.split(/\s+/)[0]); foto=null; st.siguiente=tipo==='entrada'?'salida':null;
+  navigator.vibrate?.(40);
+  pinta(`${slots()}<div class="medio"><div class="bola"><img alt="Tu foto" src="data:image/jpeg;base64,${f}"><em>${svg(I.ok,26,2.8)}</em></div><div class="grande">${tipo==='salida'?`¡Hasta mañana, ${n}!`:`¡Listo, ${n}!`}</div><div class="det">${tipo==='salida'?'Salida marcada':r.tarde?'Entrada marcada con tardanza':'Entrada a tiempo'}</div></div><p class="nota">Ya puedes cerrar esta página.</p>`);
+}
+reloj(); setInterval(reloj,1000); qr?inicio():falla({error:'qr'});
+</script>
+</body>
+</html>
