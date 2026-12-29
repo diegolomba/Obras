@@ -449,6 +449,7 @@ const ICONS = {
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   filtro:'<path d="M4 6h16M7 12h10M10 18h4"/>',
+  backup:'<path d="M12 3l8 3v6c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
   export:'<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 14v6h14v-6"/>',
   budget:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   back:'<path d="M15 5l-7 7 7 7"/>',
@@ -481,8 +482,8 @@ const DIAS_PERIODO = {diario:1, semanal:5.5, quincenal:11.915, mensual:23.83};
 const PAY_LBL = {diario:'Daily', semanal:'Weekly', quincenal:'Biweekly', mensual:'Monthly'};
 const SAL_HINT = {diario:'Amount per day.', semanal:'Amount per week.', quincenal:'Amount per biweekly period.', mensual:'Full monthly salary. Each payment is half the month.'};
 const STATUS_LBL = {activa:'Active', pausada:'Paused', terminada:'Finished'};
-const ESTADOS = [['presente','Present'],['tardanza','Late'],['parcial','Partial'],['excusa','Excused'],['ausente','Absent']];
-const LBL_ESTADO = Object.fromEntries(ESTADOS);
+const ESTADOS = [['presente','Present'],['tardanza','Late'],['excusa','Excused'],['ausente','Absent']];
+const LBL_ESTADO = {...Object.fromEntries(ESTADOS),parcial:'Partial'}; /* Partial: only in old records */
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -504,7 +505,7 @@ function unfm(el){ el.value=el.value.replace(/,/g,''); if(pf(el.value)===0&&/^0*
 function fm(el){ if(el.value.trim()!=='') el.value=fmtN(pf(el.value)); }
 document.addEventListener('input',e=>{ if(e.target.classList?.contains('mny')) e.target.value=e.target.value.replace(/[^0-9.,]/g,''); },true);
 const alnum = v => String(v||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
-const nomObra = id => S.obras.find(o=>o.id===id)?.nombre || '';
+const nomObra = id => S.taller&&S.taller.id===id ? 'Workshop' : S.obras.find(o=>o.id===id)?.nombre || '';
 function ncfModo(){ $('#g_ncf').setAttribute('inputmode',$('#g_ncfp').value==='OTRO'?'text':'numeric'); $('#g_ncf').blur(); }
 const conApodo = x => (x.nombre||'') + (x.apodo?` “${x.apodo}”`:'');
 const enNom = e => !e?.fuera_nomina;
@@ -523,16 +524,18 @@ function toast(m,ms=2600){ const t=document.createElement('div'); t.className='t
 function abrir(html){ $('#sheetBody').innerHTML=html; $('#sheet').hidden=false; $('#sheetBody').scrollTop=0; S.firma=null; setTimeout(()=>{ if(!$('#sheet').hidden) S.firma=firmaSheet(); },400); }
 /* What the open form holds right now (text fields, dropdowns, photos); checkboxes do not count */
 function firmaSheet(){ const b=$('#sheetBody'); if(!b) return ''; return [...b.querySelectorAll('input,select,textarea')].filter(e=>!['file','checkbox','radio'].includes(e.type)).map(e=>e.value).join('\u0001')+'|'+b.querySelectorAll('img').length; }
-function sheetSucio(){ if(S.voz&&$('#sheetBody').innerHTML.includes('guardarVoz')) return true; return S.firma!=null&&firmaSheet()!==S.firma; }
+function sheetSucio(){ if($('#dia_v')) return diaSucio(); if($('#sem_v')) return false; if(S.voz&&$('#sheetBody').innerHTML.includes('guardarVoz')) return true; return S.firma!=null&&firmaSheet()!==S.firma; }
 /* Close by gesture, back button or tapping outside: asks first if something was typed */
 async function cerrarSeguro(){
   if($('#sheet').hidden) return;
+  if($('#hojaD')){ cierraHojaD(); return pintaDia(); }
+  if($('#dia_v')&&S.diaE) return volverDia();
   if($('#sheetBody').querySelector('[onclick^="cerrarNota"]')) return cerrarNota();
   if(sheetSucio()){ const r=await preguntar('Discard changes?','Discard','Keep editing'); if(r!==true) return; S.voz=null; }
   cerrar();
 }
 function actBack(){ const b=$('#b_back'); if(!b) return; const on=!$('#sheet').hidden||!$('#dlg').hidden||(S.tab==='budgets'&&!!S.bobra); b.classList.toggle('off',!on); }
-function cerrar(){ if(S.grabando) pararMic(); $('#sheet').hidden=true; }
+function cerrar(){ $('#hojaD')?.remove(); if(S.grabando) pararMic(); $('#sheet').hidden=true; }
 
 /* ---------- Session ---------- */
 async function entrar(){
@@ -543,7 +546,7 @@ async function entrar(){
 async function salir(){ cerrar(); await sb.auth.signOut(); }
 sb.auth.onAuthStateChange((ev, session) => {
   if(session){
-    if(!S.listo){ S.listo=true; $('#login').hidden=true; $('#app').hidden=false; setTimeout(cargar,0); }
+    if(!S.listo){ S.listo=true; $('#login').hidden=true; $('#app').hidden=false; setTimeout(async()=>{ await cargar(); cargarBk(); },0); }
   } else {
     S.listo=false; $('#app').hidden=true; $('#login').hidden=false;
   }
@@ -557,18 +560,27 @@ const delaEmp=x=>(x.empresa||'diagus')===S.emp;
 async function cambiarEmp(v){ S.emp=v; try{localStorage.setItem('cms_emp',v)}catch(e){} S.f={tipo:'',obra:'',partida:'',desde:'',hasta:'',q:''}; await cargar(); }
 const gId=id=>S.gastos.find(x=>x.id===id)||S.borradores.find(x=>x.id===id);
 const divisionDe=g=>g.division||((g.tipo==='obra'||g.obra_id)?'Constructora':'Distribuidora');
+/* The server gives at most 1,000 rows at a time: this brings all of them */
+async function todas(t,filtro=q=>q){
+  const pag=(a,o)=>filtro(sb.from(t).select('*',o)).order('id').range(a,a+999), p=await pag(0,{count:'exact'}); if(p.error) return p;
+  const mas=await Promise.all(Array.from({length:Math.max(0,Math.ceil((p.count||0)/1000)-1)},(_,i)=>pag((i+1)*1000)));
+  return mas.find(x=>x.error)||{data:p.data.concat(...mas.map(x=>x.data)),error:null};
+}
 async function cargar(){
   const tablas = {obras:'obras',gastos:'gastos',notas:'notas',empleados:'empleados',asistencia:'asistencia',adelantos:'adelantos',pagos:'pagos_nomina',suplidores:'suplidores',partidas:'partidas',tareas:'tareas',presupuestos:'presupuestos',adicionales:'adicionales',cobros:'cobros',presPers:'presupuesto_personal',subcontratos:'subcontratos'};
   const keys = Object.keys(tablas);
-  const res = await Promise.all(keys.map(k => sb.from(tablas[k]).select('*').range(0,9999)));
+  const [MK,...res] = await Promise.all([todas('marcas',q=>q.not('empleado_id','is',null)),...keys.map(k => todas(tablas[k]))]);
+  if(MK.error) toast('Error loading check-ins: '+MK.error.message);
   for(let i=0;i<keys.length;i++){
     if(res[i].error){ if(keys[i]==='subcontratos'){ S.subcontratos=[]; continue; } toast('Error loading '+tablas[keys[i]]+': '+res[i].error.message); continue; }
     S[keys[i]] = res[i].data || [];
   }
   for(const k of ['obras','gastos','notas','empleados','suplidores','partidas']) S[k]=S[k].filter(delaEmp);
   S.borradores=S.gastos.filter(g=>g.borrador); S.gastos=S.gastos.filter(g=>!g.borrador);
+  S.taller=S.obras.find(o=>o.es_taller)||null; S.obras=S.obras.filter(o=>!o.es_taller);
   const ide=new Set(S.empleados.map(e=>e.id)), idn=new Set(S.notas.map(n=>n.id));
   for(const k of ['asistencia','adelantos','pagos']) S[k]=S[k].filter(x=>ide.has(x.empleado_id));
+  if(!MK.error){ S.mEmp=MK.data.filter(x=>ide.has(x.empleado_id)); indexaMarcas(); }
   S.tareas=S.tareas.filter(x=>idn.has(x.nota_id));
   const ido=new Set(S.obras.map(o=>o.id));
   for(const k of ['presupuestos','adicionales','cobros','subcontratos']) S[k]=S[k].filter(x=>ido.has(x.obra_id));
@@ -620,7 +632,7 @@ function seg(opciones, actual, accion){
   return `<div class="seg">${opciones.map(([k,l])=>`<button class="${actual===k?'on':''}" onclick="${accion}('${k}')">${l}</button>`).join('')}</div>`;
 }
 function menu(){
-  $('#dropPanel').innerHTML=`<button onclick="cerrarMenu();pantallaExport()">${ic('export')} Export</button><button onclick="cerrarMenu();ir('database')">${ic('db')} Database</button><button onclick="cerrarMenu();salir()">${ic('logout')} Log out</button>`;
+  $('#dropPanel').innerHTML=`<button onclick="cerrarMenu();pantallaExport()">${ic('export')} Export</button><button onclick="cerrarMenu();pantallaBk();listoBk()">${ic('backup')} Backup</button><button onclick="cerrarMenu();ir('database')">${ic('db')} Database</button><button onclick="cerrarMenu();salir()">${ic('logout')} Log out</button>`;
   $('#drop').classList.add('on');
 }
 function cerrarMenu(){ $('#drop').classList.remove('on'); }
@@ -633,6 +645,141 @@ function preguntar(msg, si='Yes', no='No'){
     $('#dlg_si').onclick=()=>fin(true); $('#dlg_no').onclick=()=>fin(false);
     d.onclick=e=>{ if(e.target===d) fin(null); };
   });
+}
+
+/* ---------- Backup: one ZIP with every record, every photo, the structure to rebuild the database and the app itself ---------- */
+S.bk=undefined;
+const BK_DIAS=7;
+async function cargarBk(){
+  const {data,error}=await sb.from('respaldos').select('creado,registros,fotos').order('creado',{ascending:false}).limit(1);
+  if(error){ S.bk=undefined; return; }
+  S.bk=data?.[0]||null; if(S.tab==='inicio'){ S.quiet=1; render(); }
+}
+const diasBk=()=>S.bk?Math.max(0,Math.floor((Date.now()-new Date(S.bk.creado))/864e5)):null;
+const cuandoBk=()=>{ const d=diasBk(); return d===null?'No backup yet':d===0?'Last backup: today':d===1?'Last backup: yesterday':`Last backup: ${d} days ago`; };
+function avisoBk(){
+  if(S.bk===undefined||S.bkX||(S.bk&&diasBk()<BK_DIAS)) return '';
+  return `<div class="aviso" onclick="pantallaBk()"><div class="avt"><b>${S.bk?`${diasBk()} days without a backup`:'No backup yet'}</b><span>· Back up ›</span></div><button onclick="event.stopPropagation();S.bkX=1;S.quiet=1;render()" aria-label="Close">${ic('x',16)}</button></div>`;
+}
+function pantallaBk(){
+  abrir(`<div style="text-align:center;padding:10px 4px 0"><div style="width:84px;height:84px;border-radius:50%;margin:0 auto 14px;background:#d3f1e2;color:#2e6e53;display:flex;align-items:center;justify-content:center">${ic('backup',38)}</div>
+  <h2 style="margin:0;font-size:24px">Backup</h2><div class="s" style="font-size:15px;margin-top:4px" id="bk_u">${cuandoBk()}</div></div>
+  <div style="background:#fff;border-radius:24px;padding:4px 18px;margin:20px 0">${[['Everything you have saved','Both companies, all months'],['All photos and signed contracts','In the same folders'],['The app and its structure','To rebuild it from zero']].map(([a,b],i)=>`<div style="padding:13px 0;${i?'border-top:1px solid #edf0ee':''}"><div style="font-size:16px;font-weight:700">${a}</div><div class="s">${b}</div></div>`).join('')}</div>
+  <div id="bk_z"><button class="btn full lg" onclick="crearBk()">Create backup</button></div>
+  <div class="s" style="text-align:center;margin-top:12px">Keep the file in iCloud Drive, Google Drive or your computer. It has private data: don’t share it.</div>`);
+}
+const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+const crc32=u=>{ let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRC_T[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
+/* ZIP without compression, made of pieces: the photos never have to be in memory all at once */
+function zipNuevo(){
+  const partes=[], dir=[], d=new Date(), h=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), f=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(); let pos=0;
+  const cab=(n,crc,tam,central,off)=>{ const L=central?46:30, b=new DataView(new ArrayBuffer(L)); let p=0; const w=(v,s)=>{ s===4?b.setUint32(p,v,true):b.setUint16(p,v,true); p+=s; };
+    w(central?0x02014b50:0x04034b50,4); if(central) w(20,2); w(20,2); w(0x0800,2); w(0,2); w(h,2); w(f,2); w(crc,4); w(tam,4); w(tam,4); w(n,2); w(0,2); if(central){ w(0,2); w(0,2); w(0,2); w(0,4); w(off,4); } return new Uint8Array(b.buffer); };
+  return { async add(nombre,cont){
+      const blob=cont instanceof Blob?cont:new Blob([cont]), u=new Uint8Array(await blob.arrayBuffer()), n=new TextEncoder().encode(nombre), c=crc32(u);
+      partes.push(cab(n.length,c,u.length,false),n,blob); dir.push(cab(n.length,c,u.length,true,pos),n); pos+=30+n.length+u.length; if(pos>4e9) throw new Error('The backup is larger than 4 GB'); return u.length; },
+    fin(){ const e=new DataView(new ArrayBuffer(22)), k=dir.length/2, t=dir.reduce((a,x)=>a+x.length,0); e.setUint32(0,0x06054b50,true); e.setUint16(8,k,true); e.setUint16(10,k,true); e.setUint32(12,t,true); e.setUint32(16,pos,true); return new Blob([...partes,...dir,new Uint8Array(e.buffer)],{type:'application/zip'}); } };
+}
+/* Every row, in pages: the server gives at most 1,000 at a time. The count must match at the end */
+async function filasBk(t){
+  const out=[]; let total=null;
+  for(;;){ let q=sb.from(t.tabla).select('*',{count:'exact'}); (t.orden||[]).forEach(c=>{ q=q.order(c); });
+    const {data,error,count}=await q.range(out.length,out.length+999); if(error) throw new Error(t.tabla+': '+error.message);
+    total=count; out.push(...data); if(!data.length||out.length>=total) break; }
+  if(total!=null&&out.length!==total) throw new Error(t.tabla+' changed while copying. Try again.');
+  return out;
+}
+async function archivosBk(dir){
+  const out=[]; for(let i=0;;i+=1000){ const {data,error}=await sb.storage.from(BUCKET).list(dir,{limit:1000,offset:i,sortBy:{column:'name',order:'asc'}}); if(error) throw new Error('Photos: '+error.message);
+    for(const x of data){ const p=dir?dir+'/'+x.name:x.name; if(x.id) out.push({p,t:x.metadata?.size||0}); else out.push(...await archivosBk(p)); } if(data.length<1000) return out; }
+}
+function sqlBk(est,T){
+  const q=x=>'"'+x.replace(/"/g,'""')+'"';
+  let s=`-- CMS: rebuilds the whole database. ${new Date().toISOString()}\n-- Run it in a NEW and EMPTY Supabase project. If the tables already exist it stops and changes nothing.\nbegin;\n${est.antes}\n`;
+  for(const t of est.tablas){ const F=T[t.tabla]; if(!F?.length) continue;
+    const no=t.calculadas||[], us=t.usuario||[], cols=Object.keys(F[0]).filter(c=>!no.includes(c)), j=JSON.stringify(F.map(r=>us.length?{...r,...Object.fromEntries(us.map(c=>[c,null]))}:r)); let tag='$cms$'; while(j.includes(tag)) tag='$c'+Math.random().toString(36).slice(2)+'$';
+    s+=`insert into public.${q(t.tabla)} (${cols.map(q).join(', ')}) select ${cols.map(q).join(', ')} from jsonb_populate_recordset(null::public.${q(t.tabla)}, ${tag}${j}${tag}::jsonb);\n`; }
+  return s+'\n'+est.despues+'commit;\n';
+}
+function excelBk(T){
+  const wb=XLSX.utils.book_new();
+  for(const [n,F] of Object.entries(T)){ if(n.startsWith('respaldo')) continue;
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(F.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>{ if(v&&typeof v==='object') v=JSON.stringify(v); return [k,typeof v==='string'?v.slice(0,32000):v]; })))),n.slice(0,31)); }
+  return new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]);
+}
+const leemeBk=(r,f,acc)=>`RESPALDO DE CMS
+Creado: ${new Date().toLocaleString('es-DO',{timeZone:'America/Santo_Domingo'})}
+${r} registros y ${f} fotos o documentos.
+
+CONTIENE DATOS PRIVADOS (cédulas, cuentas de banco, sueldos). No lo compartas.
+
+QUÉ TIENE
+- Datos.xlsx: todos los registros, para verlos en Excel.
+- base-de-datos/restaurar.sql: crea la base de datos completa, con todos los registros.
+- base-de-datos/datos.json: los mismos registros, sin cambios.
+- fotos/: todas las fotos y contratos, en sus mismas carpetas.
+- app/: las páginas de la aplicación.
+- funciones/: el código de las funciones de Supabase.
+
+CÓMO RECUPERAR TODO DESDE CERO
+Lo más fácil: dale este archivo a Claude y pídele que restaure CMS.
+A mano:
+1. Crea un proyecto nuevo y vacío en supabase.com.
+2. En SQL Editor, pega y ejecuta restaurar.sql.
+3. En Storage, abre "suplidores" y arrastra lo que hay dentro de la carpeta fotos.
+4. En Edge Functions, crea cada función con el código de la carpeta funciones. "marcaje" va con la verificación JWT apagada.
+5. En los secretos de Edge Functions, pon tu clave ANTHROPIC_API_KEY.
+6. En Authentication, crea tu usuario y contraseña, y desactiva el registro de usuarios nuevos.
+7. En index.html y marcar.html, cambia la dirección y la clave del proyecto por las nuevas.
+8. Sube los archivos de app/ a GitHub.
+
+QUÉ NO SE PUEDE GUARDAR
+- Tu contraseña de CMS y la clave ANTHROPIC_API_KEY: se ponen de nuevo.
+- Las contraseñas de los empleados para el QR: se crean de nuevo en la app.${acc.length?'\n  Usuarios que había: '+acc.join(', '):''}
+`;
+async function crearBk(){
+  if(S.bkOn) return; S.bkOn=true; const z=()=>$('#bk_z'), cache=S.bkC||(S.bkC=new Map());
+  const pinta=(t,p)=>{ if(z()) z().innerHTML=`<div role="status" style="text-align:center;font-size:16px;font-weight:700;margin-bottom:10px">${t}</div><div style="height:12px;border-radius:6px;background:#e1e8e4;overflow:hidden"><div style="height:100%;width:${p}%;background:#7cc4a4;border-radius:6px;transition:width .2s"></div></div><div class="s" style="text-align:center;margin-top:10px">Keep the app open until it finishes.</div>`; };
+  let luz; try{ luz=await navigator.wakeLock?.request('screen'); }catch(e){}
+  try{
+    pinta('Copying your records…',3);
+    const {data:est,error}=await sb.rpc('respaldo_estructura'); if(error) throw new Error(error.message);
+    const T={}; for(const t of est.tablas) if(t.leer) T[t.tabla]=await filasBk(t);
+    const reg=sum(Object.entries(T).filter(([k])=>!k.startsWith('respaldo')),([,F])=>F.length);
+    const fs=await archivosBk(''), tot=sum(fs,x=>x.t)||1; let hecho=0, i=0; const malas=[];
+    const uno=async()=>{ while(i<fs.length){ const f=fs[i++]; let b=cache.get(f.p);
+      for(let n=0;n<3&&!b;n++){ try{ const {data}=await sb.storage.from(BUCKET).download(f.p); if(data&&(!f.t||data.size===f.t)) b=data; }catch(e){} if(!b) await new Promise(r=>setTimeout(r,600*(n+1))); }
+      if(b) cache.set(f.p,b); else malas.push(f.p); hecho+=f.t; pinta(`Photos ${cache.size} of ${fs.length}`,5+88*hecho/tot); } };
+    await Promise.all([1,2,3,4].map(uno));
+    if(malas.length) throw new Error(`${malas.length} ${malas.length===1?'photo':'photos'} could not be copied. Check your connection`);
+    pinta('Putting it together…',95);
+    const acc=await sb.rpc('lista_accesos'), zip=zipNuevo();
+    await zip.add('LEEME.txt','\ufeff'+leemeBk(reg,fs.length,(acc.data||[]).map(a=>a.usuario)).replace(/\n/g,'\r\n'));
+    await zip.add('Datos.xlsx',excelBk(T));
+    await zip.add('base-de-datos/restaurar.sql',sqlBk(est,T));
+    await zip.add('base-de-datos/datos.json',JSON.stringify(T));
+    for(const c of T.respaldo_codigo||[]) await zip.add(`funciones/${c.nombre}.ts`,c.contenido);
+    for(const a of ['index.html','marcar.html','icon-192.png','apple-touch-icon.png']){ const r=await fetch(a,{cache:'no-store'}); if(!r.ok){ if(a.endsWith('.png')) continue; throw new Error('Could not copy '+a); } await zip.add('app/'+a,await r.blob()); }
+    for(const f of fs) await zip.add('fotos/'+f.p,cache.get(f.p));
+    S.bkB={blob:zip.fin(),reg,fotos:fs.length}; S.bkC=null;
+    if(!z()) return toast('Backup ready. Open Backup to save it.',5000), 0;
+    listoBk();
+  }catch(e){ if(z()) z().innerHTML=`<div role="alert" style="text-align:center;font-size:15px;font-weight:600;color:var(--bad);margin-bottom:12px">Backup not created. ${esc(e.message)}</div><button class="btn full lg" onclick="crearBk()">Try again</button>`; else toast('Backup not created. '+e.message,6000); }
+  finally{ S.bkOn=false; try{ luz?.release(); }catch(e){} }
+}
+function listoBk(){
+  const b=S.bkB, z=$('#bk_z'); if(!b||!z) return;
+  z.innerHTML=`<div role="status" style="text-align:center;font-size:16px;font-weight:700;color:#2e6e53;margin-bottom:10px">Ready: ${b.reg.toLocaleString('en-US')} records and ${b.fotos.toLocaleString('en-US')} photos · ${Math.max(1,Math.round(b.blob.size/1e6))} MB</div><button class="btn full lg" id="bk_g" onclick="guardarBk()">Save the file</button>`;
+}
+async function guardarBk(){
+  const b=S.bkB, nombre=`CMS backup ${hoy()}.zip`; if(!b) return;
+  let compartido=false;
+  if(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&navigator.canShare){ const f=new File([b.blob],nombre,{type:'application/zip'});
+    if(navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); compartido=true; }catch(e){ if(e.name==='AbortError') return; } } }
+  if(!compartido){ const a=document.createElement('a'); a.href=URL.createObjectURL(b.blob); a.download=nombre; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },120000); }
+  const {error}=await sb.from('respaldos').insert({registros:b.reg,fotos:b.fotos,bytes:b.blob.size});
+  if(error) return toast('File saved, but the date was not recorded: '+error.message,6000);
+  await cargarBk(); if($('#bk_u')) $('#bk_u').textContent=cuandoBk(); toast('Backup saved'); 
 }
 
 /* ---------- Home ---------- */
@@ -736,7 +883,7 @@ function homeBtns(){
   ${S.borradores.length?`<div style="text-align:center;margin-top:12px"><button class="btn sec" onclick="abrirBorradores()">Drafts (${S.borradores.length})</button></div>`:''}`;
 }
 function vInicio(){
-  return bannerTareas()+seg([['company','Company'],['personal','Personal']],S.hv||'company','setHv')+(S.hv==='personal'?vPersonal():vCompany());
+  return avisoBk()+bannerTareas()+seg([['company','Company'],['personal','Personal']],S.hv||'company','setHv')+(S.hv==='personal'?vPersonal():vCompany());
 }
 function vCompany(){
   const {obraM,nomM,lineas}=lineasMes();
@@ -1115,19 +1262,47 @@ async function borrarGasto(id){
 const estadoDe = a => !a ? '' : ((!a.estado||a.estado==='presente') && !a.presente) ? 'ausente' : (a.estado||'presente');
 /* Weekly salary = Monday to Friday plus half a Saturday (5.5 days): Saturday never pays more than half a day */
 const sabMedio = (e,f) => e?.tipo_sueldo==='semanal' && new Date(f+'T12:00:00').getDay()===6;
-const factorDia = a => { const e=estadoDe(a), v=(e==='presente'||e==='tardanza')?1 : e==='parcial'?0.5 : e==='excusa'?(a.excusa_pagada?1:0) : 0;
-  return v>0.5 && sabMedio(S.empleados.find(x=>x.id===a.empleado_id),a.fecha) ? 0.5 : v; };
+/* Hours of each day. QR times come from "marcas" and cannot be edited; "horas" in the attendance keeps what was typed by hand:
+   {o,e,s} a project with its times, {o,s} the exit that someone forgot to scan */
+const obraDe=id=>S.obras.find(o=>o.id===id)||(S.taller&&S.taller.id===id?S.taller:undefined);
+const hm=z=>{ const m=/^(\d{1,2}):(\d{2})/.exec(z||''); return m?+m[1]*60+ +m[2]:null; };
+const minDe=t=>((Math.floor(new Date(t).getTime()/6e4)-240)%1440+1440)%1440; /* Santo Domingo is always UTC-4 */
+const hTxt=v=>v==null?'—':(Math.floor(v/60)%12||12)+':'+String(v%60).padStart(2,'0')+(v<720?' AM':' PM');
+const durTxt=v=>Math.floor(v/60)+' h'+(v%60?' '+v%60+' min':'');
+function indexaMarcas(){ S.vis={}; agrupaMarcas(S.mEmp||[]).forEach(g=>{ const m=g.entrada||g.salida; (S.vis[g.id+m.fecha]=S.vis[g.id+m.fecha]||[]).push(g); }); }
+function visitasDia(eid,f,horas){
+  const H=Array.isArray(horas)?horas:[], Q=(S.vis?.[eid+f]||[]).map(g=>({o:g.obra,e:g.entrada?minDe(g.entrada.hora):null,s:g.salida?minDe(g.salida.hora):hm(H.find(h=>h.o===g.obra)?.s),qr:true,mano:!g.salida&&!!H.find(h=>h.o===g.obra)?.s,me:g.entrada,ms:g.salida}));
+  return [...Q,...H.filter(h=>!Q.some(q=>q.o===h.o)&&(h.e||h.s)).map(h=>({o:h.o,e:hm(h.e),s:hm(h.s),qr:false}))].sort((a,b)=>(a.e??a.s??0)-(b.e??b.s??0));
+}
+/* Late rule: inside the grace of the first hour nothing is lost; after it, the time counts from the next full hour, and each
+   of the following hours has 10 minutes of grace. Entry 8:00 with 20 minutes: 8:20 counts from 8, 8:21 and 9:10 from 9, 9:11 from 10 */
+function cuentaDesde(a,o){ const h=hm(horaObra(o,'e')), m=a-h; if(m<=0) return a; if(m<=(o?.gracia_min??20)) return h; const n=Math.floor(m/60); return h+60*(n&&m%60<=10?n:n+1); }
+function jornada(eid,f,horas){
+  const V=visitasDia(eid,f,horas); if(!V.length) return null;
+  const ini=V[0].e, u=V[V.length-1], fin=u.s==null?null:Math.max(...V.map(v=>v.s??0)); if(ini==null||fin==null) return {V,ini,fin,falta:true,min:0,desde:ini};
+  const d=cuentaDesde(ini,obraDe(V[0].o)), min=Math.max(0,fin-d-Math.max(0,Math.min(fin,780)-Math.max(d,720)));
+  return {V,ini,fin,falta:false,min,desde:d,tarde:d>ini};
+}
+const porHoras=e=>!['quincenal','mensual'].includes(e?.tipo_sueldo);
+const jorA=a=>conObra(estadoDe(a))?jornada(a.empleado_id,a.fecha,a.horas):null;
+/* Part of a day to pay: with times, the hours worked over 8 (never more than 8, or 4 on a weekly Saturday); without times, by status */
+const factorDia = a => { const k=estadoDe(a), e=S.empleados.find(x=>x.id===a.empleado_id), j=porHoras(e)?jorA(a):null, tope=sabMedio(e,a.fecha)?0.5:1;
+  if(j) return Math.min(j.min/480,tope);
+  return Math.min(tope,(k==='presente'||k==='tardanza')?1 : k==='parcial'?0.5 : k==='excusa'?(a.excusa_pagada?1:0) : 0); };
 const fue = a => ['presente','tardanza','parcial'].includes(estadoDe(a));
 /* Attendance per project: the day splits in equal parts among the projects marked */
-const GEN='general', nomOb=o=>o===GEN?'General':nomObra(o), colOb=o=>o===GEN?'#d4d4d8':colorObra(o);
+const GEN='general', nomOb=o=>o===GEN?'General':nomObra(o), colOb=o=>o===GEN?'#d4d4d8':S.taller?.id===o?'#d9bf94':colorObra(o);
 const conObra = k => k==='presente'||k==='tardanza'||k==='parcial';
 const obrasDe = a => Array.isArray(a?.obras)&&a.obras.length ? a.obras : (a?.obra_id?[a.obra_id]:[]);
+const obrasDia = a => [...new Set([...visitasDia(a.empleado_id,a.fecha,[]).map(v=>v.o),...obrasDe(a)])];
+const nomObE = o => S.taller?.id===o?'Taller':nomOb(o); /* exports are in Spanish */
 const fracTxt = f => ([[1,'1'],[1/2,'½'],[1/3,'⅓'],[1/4,'¼'],[1/5,'⅕'],[1/6,'⅙'],[1/8,'⅛']].find(x=>Math.abs(x[0]-f)<0.001)||[0,Math.round(f*100)+'%'])[1];
 function costoObras(a){
   const e=S.empleados.find(x=>x.id===a.empleado_id), k=estadoDe(a);
   if(!e||!enNom(e)||!conObra(k)) return [];
   const td=tarifaDiaria(e), he=(k==='presente'||k==='tardanza')?Number(a.horas_extra)||0:0;
-  const total=factorDia(a)*td + he*(td/8)*1.35, ob=obrasDe(a);
+  /* The workshop part can be charged to a project */
+  const total=factorDia(a)*td + he*(td/8)*1.35, ob=obrasDia(a).map(o=>a.costo_obra&&S.taller&&o===S.taller.id?a.costo_obra:o);
   if(!ob.length) return [{obra:null, monto:total, dias:factorDia(a)}];
   return ob.map(o=>({obra:o, monto:total/ob.length, dias:factorDia(a)/ob.length}));
 }
@@ -1160,7 +1335,7 @@ function vAsistencia(){
   const regsM=S.asistencia.filter(a=>a.fecha.startsWith(S.calMes));
   const filas=S.empleados.filter(e=>enNom(e)&&(e.activo||regsM.some(a=>a.empleado_id===e.id))).map(e=>{
     const rs=regsM.filter(a=>a.empleado_id===e.id);
-    return {e, dias:sum(rs,factorDia), tar:rs.filter(a=>estadoDe(a)==='tardanza').length, falt:rs.filter(a=>estadoDe(a)==='ausente').length};
+    return {e, dias:r2(sum(rs,factorDia)), tar:rs.filter(a=>estadoDe(a)==='tardanza').length, falt:rs.filter(a=>estadoDe(a)==='ausente').length};
   });
   const cpo=costoPorObra(regsM);
   const cardCosto=cpo.length?`<div class="card"><div class="h"><h2>Labor cost by project</h2></div>
@@ -1170,67 +1345,154 @@ function vAsistencia(){
     <div class="h"><button class="btn sm sec" onclick="mesCal(-1)">‹</button><h2>${titulo}</h2><button class="btn sm sec" onclick="mesCal(1)">›</button></div>
     <div class="cal">${cel}</div>
     <div class="s" style="margin-top:8px">Tap a day to mark attendance.</div></div>
+  ${cardTaller()}
   ${filas.length?`<div class="card"><div class="h"><h2>Month summary</h2></div>
     <table><tr><th>Employee</th><th class="n">Days to pay</th><th class="n">Late</th><th class="n">Absent</th></tr>
     ${filas.map(f=>`<tr><td>${esc(f.e.nombre)}</td><td class="n">${f.dias}</td><td class="n">${f.tar}</td><td class="n">${f.falt}</td></tr>`).join('')}</table></div>`
   :'<div class="empty">Add employees in Database to mark attendance.</div>'}${cardCosto}`;
 }
 function mesCal(k){ const [y,m]=S.calMes.split('-').map(Number); S.calMes=ymd(new Date(y,m-1+k,1)).slice(0,7); render(); }
-function abrirDia(f){
-  const emps=S.empleados.filter(e=>enNom(e)&&(e.activo||S.asistencia.some(a=>a.fecha===f&&a.empleado_id===e.id)));
-  if(!emps.length) return toast('Add employees in Database first');
-  S.diaF=f; S.diaTmp={};
-  emps.forEach(e=>{ const a=S.asistencia.find(x=>x.fecha===f&&x.empleado_id===e.id);
-    S.diaTmp[e.id]={estado:estadoDe(a), he:Number(a?.horas_extra)||0, pag:!!a?.excusa_pagada, motivo:a?.motivo||'', id:a?.id||null, ob:obrasDe(a).slice()}; });
-  const tit=new Date(f+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
-  abrir(`<div class="h fijo"><h2>${tit}</h2><button class="btn sm sec" onclick="diaTodos()">All present</button></div>
-  ${emps.map(e=>`<div class="dia" id="dr_${e.id}">${filaDia(e)}</div><div id="mq_${e.id}"></div>`).join('')}
-  <div class="row" style="margin-top:16px"><button class="btn sec" onclick="cerrar()">Cancel</button><button class="btn" onclick="guardarDia()">Save</button></div>`);
-  marcasDia(f);
+/* One day: a clean list, and each employee on his own screen */
+const DIA_C={presente:['#5aa888','#2e6e53','#d3f1e2'],tardanza:['#e3b93c','#7a5a0d','#fff0b8'],parcial:['#8fa6e0','#3b4f8f','#dfe6fb'],excusa:['#b9a3dd','#5c4590','#e9e1f7'],ausente:['#e08a8a','#9b3b3b','#fcdcdc'],'':['#c3cac7','#5f6a66','#e6eae8']};
+const estTxt=k=>LBL_ESTADO[k]||'Not marked';
+const svgD=(p,z=20)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const FL_D=`<span style="color:#8a9490;display:flex;flex:none">${svgD('<path d="M9 5l7 7-7 7"/>')}</span>`;
+const ATRAS=(fn,l)=>`<button onclick="${fn}" aria-label="${l}" style="width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:#23272b;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none">${svgD('<path d="M15 5l-7 7 7 7"/>')}</button>`;
+const jorT=id=>jornada(id,S.diaF,S.diaTmp[id].ho);
+const obrasT=id=>[...new Set([...visitasDia(id,S.diaF,[]).map(v=>v.o),...S.diaTmp[id].ob])];
+async function abrirDia(f,eid){
+  const quienes=()=>S.empleados.filter(e=>enNom(e)&&(e.activo||S.asistencia.some(a=>a.fecha===f&&a.empleado_id===e.id)));
+  if(!quienes().length) return toast('Add employees in Database first');
+  S.diaF=f; S.diaE=null; S.diaIni=null; S.diaTmp={}; S.diaY=0; S.diaSem=eid||null;
+  abrir('<div id="dia_v"><div class="empty">Loading…</div></div>');
+  /* Fresh from the server: someone may have scanned the QR after the app was opened */
+  const [A,M]=await Promise.all([sb.from('asistencia').select('*').eq('fecha',f), sb.from('marcas').select('*').eq('fecha',f).not('empleado_id','is',null).order('hora')]);
+  if(S.diaF!==f||!$('#dia_v')||$('#sheet').hidden) return;
+  if(A.error||M.error){ cerrar(); return toast('Could not load the day. Check your connection.'); }
+  const ide=new Set(S.empleados.map(e=>e.id)); S.asistencia=S.asistencia.filter(a=>a.fecha!==f).concat((A.data||[]).filter(a=>ide.has(a.empleado_id)));
+  S.mEmp=(S.mEmp||[]).filter(m=>m.fecha!==f).concat(M.data||[]); indexaMarcas();
+  quienes().forEach(e=>{ const a=S.asistencia.find(x=>x.fecha===f&&x.empleado_id===e.id);
+    S.diaTmp[e.id]={estado:estadoDe(a), he:Number(a?.horas_extra)||0, pag:!!a?.excusa_pagada, motivo:a?.motivo||'', id:a?.id||null, ob:obrasDe(a).slice(), ho:(Array.isArray(a?.horas)?a.horas:[]).map(h=>({...h})), ct:a?.costo_obra||null}; });
+  S.diaIni=JSON.stringify(S.diaTmp); if(eid&&S.diaTmp[eid]) S.diaE=eid; pintaDia();
 }
-function filaDia(e){
-  const t=S.diaTmp[e.id];
-  return `<div class="t">${esc(e.nombre)}</div>${e.puesto?`<div class="s">${esc(e.puesto)}</div>`:''}
-  <div class="chips">${ESTADOS.map(([k,l])=>`<button class="${t.estado===k?'on':''}" onclick="marcarDia('${e.id}','${k}')">${l}</button>`).join('')}</div>
-  ${t.estado==='excusa'?`<label class="chk"><input type="checkbox" ${t.pag?'checked':''} onchange="S.diaTmp['${e.id}'].pag=this.checked"> Paid</label>
-    <input style="margin-top:6px" placeholder="Reason" value="${esc(t.motivo)}" oninput="S.diaTmp['${e.id}'].motivo=this.value">`:''}
-  ${(t.estado==='presente'||t.estado==='tardanza')?`<div class="row" style="margin-top:6px;align-items:center"><span class="s" style="flex:1 1 auto">Overtime hours</span>
-    <input type="number" inputmode="decimal" step="0.5" style="flex:0 0 80px;padding:6px" value="${t.he||''}" placeholder="0" oninput="S.diaTmp['${e.id}'].he=parseFloat(this.value)||0"></div>`:''}
-  ${conObra(t.estado)?filaObras(e,t):''}`;
+const diaSucio=()=>!!$('#dia_v')&&!!S.diaIni&&JSON.stringify(S.diaTmp)!==S.diaIni;
+function pintaDia(){ const v=$('#dia_v'); if(!v) return; v.innerHTML=S.diaE?vDiaEmp(S.diaE):vDiaLista(); $('#sheetBody').scrollTop=S.diaE?0:(S.diaY||0); fotosMarcas(v); }
+function verDiaEmp(id){ S.diaY=$('#sheetBody').scrollTop; S.diaE=id; pintaDia(); }
+async function volverDia(){ cierraHojaD();
+  if(S.diaSem){ if(diaSucio()&&await preguntar('Discard changes?','Discard','Keep editing')!==true) return; return verSemEmp(S.diaSem); }
+  S.diaE=null; pintaDia(); }
+const caraD=(m,z,l)=>m?`<span ${l?'data-foto':'data-mini'}="${esc(m.foto)}" ${l?`role="button" tabindex="0" aria-label="${l}"`:''} style="display:block;width:${z}px;height:${z}px;border-radius:50%;overflow:hidden;background:#e7ebe9;flex:none;${l?'cursor:pointer':''}"><img alt="" style="width:100%;height:100%;object-fit:cover;opacity:0;display:block"></span>`:'';
+const tituloD=()=>new Date(S.diaF+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+const colE=id=>PAL[Math.max(0,S.empleados.findIndex(e=>e.id===id))%PAL.length];
+const sigue=v=>v.qr&&v.s==null&&S.diaF===hoy();
+function vDiaLista(){
+  const L=S.empleados.filter(e=>S.diaTmp[e.id]), cta=k=>L.filter(e=>S.diaTmp[e.id].estado===k).length, falta=cta('');
+  const res=[...['presente','tardanza','parcial','excusa','ausente'].filter(k=>['presente','tardanza','ausente'].includes(k)||cta(k)),''];
+  return `<h2 style="margin:0 4px 14px;font-size:22px;font-weight:800;letter-spacing:-.3px">${tituloD()}</h2>
+  <div style="display:flex;gap:7px;margin-bottom:14px">${res.map(k=>`<div style="flex:1;min-width:0;border-radius:16px;padding:9px 2px;text-align:center;background:${DIA_C[k][2]};color:${DIA_C[k][1]}"><div style="font-size:20px;line-height:24px;font-weight:800">${cta(k)}</div><div style="font-size:${res.length>4?11:12}px;line-height:16px;font-weight:600">${estTxt(k)}</div></div>`).join('')}</div>
+  <div style="background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 2px 12px rgba(120,130,150,.1)">${L.map((e,i)=>{ const t=S.diaTmp[e.id], c=DIA_C[t.estado], V=visitasDia(e.id,S.diaF,t.ho), ob=conObra(t.estado)?obrasT(e.id):[], u=V[V.length-1], foto=V.find(v=>v.me)?.me;
+    return `<button onclick="verDiaEmp('${e.id}')" style="width:100%;border:0;${i?'border-top:1px solid #edf0ee;':''}background:none;color:var(--tx);font-family:inherit;min-height:74px;padding:12px 16px;display:flex;align-items:center;gap:13px;text-align:left;cursor:pointer">
+      <span style="position:relative;width:48px;height:48px;border-radius:50%;flex:none;background:${colE(e.id)}66;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800">${foto?caraD(foto,48):esc(iniDe(e.nombre))}<span style="position:absolute;right:-3px;bottom:-3px;width:19px;height:19px;border:3px solid #fff;border-radius:50%;background:${c[0]}"></span></span>
+      <span style="flex:1;min-width:0"><span style="display:block;font-size:16px;line-height:21px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.nombre)}</span><span style="display:block;font-size:13px;line-height:18px;font-weight:600;color:${c[1]};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${estTxt(t.estado)}${ob.length?' · '+(ob.length>1?ob.length+' projects':esc(nomOb(ob[0]))):''}</span></span>
+      ${u?`<span style="text-align:right;font-size:14px;line-height:19px;font-weight:600;white-space:nowrap">${hTxt(V[0].e)}<span style="display:block;color:#5f6a66">${sigue(u)?'Still there':hTxt(u.s)}</span></span>`:''}</button>`; }).join('')}</div>
+  <div style="position:sticky;bottom:-16px;margin:14px -16px -16px;padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:var(--bg);display:flex;flex-direction:column;gap:10px;z-index:2">
+    ${falta?`<button onclick="diaTodos()" style="border:0;border-radius:25px;height:48px;font-size:15px;font-weight:700;font-family:inherit;background:#d3f1e2;color:#235a3e;cursor:pointer">Mark the rest present (${falta})</button>`:''}
+    <button class="btn full" id="dia_g" style="height:54px" onclick="guardarDia()">Save</button></div>`;
 }
-function filaObras(e,t){
-  const lista=[{id:GEN,nombre:'General'},...S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id))];
-  if(!lista.length) return '<div class="s" style="margin-top:6px">Add projects in Database to assign them.</div>';
-  const n=t.ob.length, f=(t.estado==='parcial'||sabMedio(e,S.diaF)?0.5:1)/(n||1);
-  const prev=n ? t.ob.map(o=>fracTxt(f)+' '+esc(nomOb(o))).join(' · ')+' · '+fmt(tarifaDiaria(e)*f)+(n>1?' each':'') : 'Tap the project(s) where he worked';
-  return `<div class="s" style="margin-top:8px">Project</div>
-  <div class="chips">${lista.map(o=>`<button class="${t.ob.includes(o.id)?'on':''}" onclick="togObraDia('${e.id}','${o.id}')"><i class="dt" style="background:${colOb(o.id)}"></i>${esc(o.nombre)}</button>`).join('')}</div>
-  <div class="s" style="margin-top:6px">${prev}</div>`;
+const filaD=(fn,bg,tx,i,l,v)=>`<button onclick="${fn}" style="width:100%;border:0;border-bottom:1px solid #edf0ee;background:none;color:var(--tx);font-family:inherit;min-height:68px;padding:0 4px;display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer"><span style="width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:${bg};color:${tx}">${svgD(i)}</span><span style="font-size:16px;font-weight:600">${l}</span><span style="flex:1;min-width:0;text-align:right;font-size:16px;font-weight:700;color:#4a5451;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v}</span>${FL_D}</button>`;
+const desdeTxt=v=>(Math.floor(v/60)%12||12)+(v%60?':'+String(v%60).padStart(2,'0'):'')+(v<720?' AM':' PM');
+function vDiaEmp(id){
+  const e=S.empleados.find(x=>x.id===id), t=S.diaTmp[id], c=DIA_C[t.estado], j=jorT(id), V=j?.V||[], Q=V.filter(v=>v.qr), ob=obrasT(id), p=V[0], u=V[V.length-1];
+  let frase=estTxt(t.estado);
+  if(t.estado==='tardanza'&&p?.e!=null){ const d=p.e-hm(horaObra(obraDe(p.o),'e')); if(d>0) frase+=' · '+(d>=60?durTxt(d):d+' min'); }
+  const foto=(m,l,h,no)=>`<div style="text-align:center"><div style="width:122px;height:122px;box-sizing:border-box;border:6px solid #fff;border-radius:50%;background:#eef1f0;box-shadow:0 8px 22px rgba(60,80,110,.16);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#5f6a66">${m?caraD(m,110,l+' photo'):no}</div><div style="font-size:13px;line-height:18px;font-weight:600;color:#5f6a66;margin-top:10px">${l}</div><div style="font-size:20px;line-height:26px;font-weight:800;white-space:nowrap">${hTxt(h)}</div></div>`;
+  const bt='width:44px;height:44px;border:0;border-radius:50%;background:#eef1f0;color:#23272b;font-size:22px;line-height:1;font-family:inherit;cursor:pointer;padding:0;flex:none';
+  const trab=j&&!j.falta&&conObra(t.estado)?`<div style="font-size:13px;line-height:18px;font-weight:600;color:#5f6a66">Worked</div><div style="font-size:26px;line-height:30px;font-weight:800;white-space:nowrap">${Math.floor(j.min/60)} h</div><div style="font-size:15px;line-height:20px;font-weight:700;white-space:nowrap">${j.min%60?j.min%60+' min':''}</div>${j.tarde?`<div style="font-size:13px;line-height:18px;font-weight:700;color:#7a5a0d;white-space:nowrap">from ${desdeTxt(j.desde)}</div>`:''}`:'';
+  return `<div style="margin:-34px -16px 0;padding:34px 20px 96px;background:${c[2]};color:${c[1]};text-align:center">
+    <div style="display:flex;align-items:center;justify-content:space-between">${ATRAS('volverDia()',S.diaSem?'Back to the week':'Back to the day')}<span style="font-size:14px;font-weight:600">${tituloD()}</span><span style="width:44px"></span></div>
+    <div style="margin-top:12px;font-size:26px;line-height:32px;font-weight:800;letter-spacing:-.4px;color:#23272b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.nombre)}</div><div style="font-size:16px;line-height:22px;font-weight:700">${frase}</div></div>
+  <div style="position:relative;margin:-30px -16px -16px;background:#fff;border-radius:34px 34px 0 0;padding:1px 20px calc(20px + env(safe-area-inset-bottom))">
+    ${Q.length?`<div style="display:flex;justify-content:center;gap:4px;margin:-52px 0 18px">${foto(p.me,'In',p.e,'By hand')}<div style="width:92px;flex:none;text-align:center;align-self:flex-end;min-height:88px;display:flex;flex-direction:column;justify-content:center">${trab}</div>${foto(u.ms,'Out',u.s,u.s!=null?'By hand':sigue(u)?'Not yet':'Missing')}</div>`
+      :`<div style="text-align:center;font-size:15px;line-height:21px;color:#5f6a66;padding:30px 20px 18px">${j?`Marked by hand · ${hTxt(j.ini)} to ${hTxt(j.fin)}${j.falta?'':`<div style="font-size:22px;line-height:30px;font-weight:800;color:#23272b">Worked ${durTxt(j.min)}</div>`}${j.tarde?`<div style="font-size:14px;font-weight:700;color:#7a5a0d">Counts from ${desdeTxt(j.desde)}</div>`:''}`:'No QR check-in this day'}</div>`}
+    ${j?.falta&&S.diaF!==hoy()?`<button onclick="hojaD('obra')" style="width:100%;border:0;border-radius:18px;min-height:50px;padding:8px 14px;margin-bottom:8px;background:#fff0b8;color:#7a5a0d;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer">The exit is missing. Type it</button>`:''}
+    ${filaD("hojaD('estado')",c[2],c[1],'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>','Status',estTxt(t.estado))}
+    ${conObra(t.estado)||Q.length?filaD(`hojaD('${V.length?'ruta':'obra'}')`,'#dcebfb','#2f5478','<path d="M5 21V6l8-3v18M13 9l6 2v10M3 21h18M8.500 9v.01M8.500 13v.01M8.500 17v.01"/>','Project',ob.length>1?ob.length+' projects':ob.length?esc(nomOb(ob[0])):'Choose'):''}
+    ${t.estado==='presente'||t.estado==='tardanza'?`<div style="min-height:68px;padding:0 4px;display:flex;align-items:center;gap:14px"><span style="width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#e9e1f7;color:#5c4590">${svgD('<path d="M12 5v14M5 12h14"/>')}</span><span style="flex:1;font-size:16px;font-weight:600">Overtime</span><button onclick="extraD(-.5)" aria-label="Less overtime" style="${bt}">−</button><b id="d_he" style="width:46px;text-align:center;font-size:16px">${t.he} h</b><button onclick="extraD(.5)" aria-label="More overtime" style="${bt}">+</button></div>`:''}
+    ${t.estado==='excusa'?`<label class="chk" style="min-height:56px;margin:0;padding:0 4px;font-size:16px;font-weight:600"><input type="checkbox" ${t.pag?'checked':''} onchange="S.diaTmp['${id}'].pag=this.checked"> Paid day</label><input aria-label="Reason" placeholder="Reason" value="${esc(t.motivo)}" oninput="S.diaTmp['${id}'].motivo=this.value">`:''}
+    <button class="btn full" ${S.diaSem?'id="dia_g" onclick="guardarDia()"':'onclick="volverDia()"'} style="height:54px;margin-top:22px">${S.diaSem?'Save':'Done'}</button></div>`;
 }
-function togObraDia(eid,oid){
-  const t=S.diaTmp[eid]; t.ob = t.ob.includes(oid) ? t.ob.filter(x=>x!==oid) : t.ob.concat(oid);
-  $('#dr_'+eid).innerHTML=filaDia(S.empleados.find(e=>e.id===eid));
+function extraD(x){ const t=S.diaTmp[S.diaE]; t.he=Math.min(16,Math.max(0,r2(t.he+x))); $('#d_he').textContent=t.he+' h'; }
+/* Sheet that slides up: status, projects of the day, editing them, or where the workshop cost goes */
+function cierraHojaD(){ $('#hojaD')?.remove(); }
+const CAND=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5f6a66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+function hojaD(q){
+  cierraHojaD(); const id=S.diaE, t=S.diaTmp[id], d=document.createElement('div'); let tit, h;
+  const chk='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2a7d56" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  const op=(fn,col,txt,on,borde=1)=>`<button onclick="${fn}" aria-pressed="${on}" style="width:100%;border:0;${borde?'border-bottom:1px solid #edf0ee;':''}background:none;color:var(--tx);font-family:inherit;min-height:58px;padding:0 4px;display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer"><span style="width:18px;height:18px;border-radius:50%;flex:none;background:${col}"></span><span style="flex:1;font-size:17px;font-weight:600">${txt}</span>${on?chk:''}</button>`;
+  const hora=(o,k,l,v)=>`<label style="flex:1;min-width:0;margin:0;background:#f3f5f4;border-radius:16px;padding:8px 12px;font-size:12px;line-height:16px;font-weight:600;color:#5f6a66">${l}<input type="time" value="${v||''}" onchange="horaD('${o}','${k}',this.value)" style="display:block;width:100%;box-sizing:border-box;border:0;background:none;padding:0;margin:0;height:28px;min-height:0;font-family:inherit;font-size:16px;font-weight:800;color:#23272b"></label>`;
+  const V=visitasDia(id,S.diaF,t.ho);
+  if(q==='estado'){ tit='Status'; h=ESTADOS.map(([k,l])=>op(`marcarDia('${k}')`,DIA_C[k][0],l,t.estado===k)).join('')+(t.estado?op("marcarDia('')",DIA_C[''][0],'Not marked',false):''); }
+  else if(q==='costo'){ tit='Cost goes to'; h=[S.taller,...S.obras.filter(o=>o.estado==='activa'||o.id===t.ct)].map(o=>op(`costoD('${o.id}')`,colOb(o.id),esc(nomOb(o.id)),(t.ct||S.taller.id)===o.id)).join(''); }
+  else if(q==='ruta'){ tit='Projects of the day'; const P=[...V.map(v=>({o:v.o,h:hTxt(v.e)+' to '+(sigue(v)&&v===V[V.length-1]?'still there':hTxt(v.s)),m:v.me||v.ms})),...obrasT(id).filter(o=>!V.some(v=>v.o===o)).map(o=>({o,h:'No times'}))];
+    h=`<div style="padding:14px 4px 0">${P.map((p,i)=>`<div style="display:flex;gap:16px"><div style="display:flex;flex-direction:column;align-items:center;width:22px;flex:none"><span style="width:22px;height:22px;border-radius:50%;flex:none;background:${colOb(p.o)}"></span>${i<P.length-1?'<span style="width:4px;flex:1;background:#dfe5e2"></span>':''}</div><div style="flex:1;min-width:0;padding-bottom:26px"><div style="font-size:18px;line-height:22px;font-weight:800">${esc(nomOb(p.o)||'Other project')}</div><div style="font-size:16px;line-height:24px;font-weight:600;color:#4a5451">${p.h}</div></div>${p.m?caraD(p.m,44,'Photo at '+esc(nomOb(p.o))):''}</div>`).join('')}</div>
+    ${S.taller&&conObra(t.estado)&&obrasT(id).includes(S.taller.id)?`<button onclick="hojaD('costo')" style="width:100%;border:0;display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f1e2c9;color:#23272b;border-radius:27px;min-height:52px;padding:0 20px;margin-bottom:10px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer"><span>Workshop cost goes to</span><span style="font-weight:800">${esc(nomOb(t.ct||S.taller.id))}</span></button>`:''}
+    ${conObra(t.estado)?`<button onclick="hojaD('obra')" style="width:100%;border:0;border-radius:27px;height:52px;font-size:16px;font-weight:700;font-family:inherit;background:#dcebfb;color:#2f5478;cursor:pointer">Edit</button>`:''}`; }
+  else { tit='Edit projects'; const QV=V.filter(v=>v.qr), L=[...QV.map(v=>v.o),...[GEN,...S.obras.filter(o=>o.estado==='activa'||t.ob.includes(o.id)).map(o=>o.id),...(S.taller?[S.taller.id]:[])].filter(o=>!QV.some(v=>v.o===o))];
+    h=L.map(o=>{ const v=QV.find(x=>x.o===o), H=t.ho.find(x=>x.o===o), on=!!v||t.ob.includes(o);
+      if(v) return `<div style="border-bottom:1px solid #edf0ee;padding:9px 4px"><div style="display:flex;align-items:center;gap:14px;min-height:40px"><span style="width:18px;height:18px;border-radius:50%;flex:none;background:${colOb(o)}"></span><span style="flex:1;font-size:17px;line-height:22px;font-weight:600">${esc(nomOb(o)||'Other project')}<span style="display:block;font-size:14px;line-height:19px;color:#5f6a66">${hTxt(v.e)} to ${v.ms?hTxt(v.s):'—'}</span></span>${CAND}</div>${!v.ms?`<div style="display:flex;padding:8px 0 4px 32px">${hora(o,'s','Exit, typed by you',H?.s)}</div>`:''}</div>`;
+      return `<div style="border-bottom:1px solid #edf0ee">${op(`togObraDia('${o}')`,colOb(o),esc(nomOb(o)),on,0)}${on?`<div style="display:flex;gap:10px;padding:0 4px 14px 36px">${hora(o,'e','From',H?.e)}${hora(o,'s','To',H?.s)}</div>`:''}</div>`; }).join(''); }
+  d.id='hojaD'; d.setAttribute('role','dialog'); d.setAttribute('aria-label',tit); d.style.cssText='position:fixed;inset:0;z-index:25;background:rgba(30,36,40,.38);display:flex;align-items:flex-end;justify-content:center';
+  d.innerHTML=`<div style="background:#fff;width:100%;max-width:640px;max-height:82dvh;overflow:auto;overscroll-behavior:contain;border-radius:34px 34px 0 0;padding:12px 20px calc(20px + env(safe-area-inset-bottom))"><div style="width:40px;height:5px;border-radius:3px;background:#d3d9d6;margin:0 auto 14px"></div><div style="font-size:20px;line-height:26px;font-weight:800;text-align:center;margin-bottom:6px">${tit}</div>${h}<button onclick="cierraHojaD();pintaDia()" style="width:100%;border:0;border-radius:27px;height:52px;margin-top:12px;font-size:16px;font-weight:700;font-family:inherit;background:#eef1f0;color:#23272b;cursor:pointer">${q==='obra'?'Done':'Close'}</button></div>`;
+  d.onclick=ev=>{ if(ev.target===d){ cierraHojaD(); pintaDia(); } }; document.body.appendChild(d); fotosMarcas(d);
 }
-function marcarDia(eid,k){
-  const t=S.diaTmp[eid]; t.estado = t.estado===k ? '' : k;
-  $('#dr_'+eid).innerHTML=filaDia(S.empleados.find(e=>e.id===eid));
+function togObraDia(o){
+  const id=S.diaE, t=S.diaTmp[id], y=$('#hojaD>div').scrollTop, e=S.empleados.find(x=>x.id===id);
+  if(t.ob.includes(o)){ t.ob=t.ob.filter(x=>x!==o); t.ho=t.ho.filter(x=>x.o!==o); }
+  else { const V=visitasDia(id,S.diaF,t.ho), u=V[V.length-1], fin=sabMedio(e,S.diaF)?'12:00':horaObra(obraDe(o),'s'); let n={o,e:horaObra(obraDe(o),'e'),s:fin};
+    if(u){ const m=t.ho.find(x=>x.o===u.o&&!u.qr);
+      if(m&&m.e<'12:00'&&m.s>'13:00'){ n.e='13:00'; n.s=m.s; m.s='12:00'; } /* the second project takes the afternoon */
+      else { n.e=u.s==null?'':String(Math.floor(u.s/60)).padStart(2,'0')+':'+String(u.s%60).padStart(2,'0'); if(!n.e||n.e>=n.s) n.s=''; } }
+    t.ob=t.ob.concat(o); t.ho=t.ho.filter(x=>x.o!==o).concat(n); }
+  hojaD('obra'); $('#hojaD>div').scrollTop=y;
 }
-function diaTodos(){
-  for(const [eid,t] of Object.entries(S.diaTmp)){ if(!t.estado){ t.estado='presente'; $('#dr_'+eid).innerHTML=filaDia(S.empleados.find(e=>e.id===eid)); } }
+function horaD(o,k,v){ const t=S.diaTmp[S.diaE], h=t.ho.find(x=>x.o===o); if(h){ if(v) h[k]=v; else delete h[k]; if(!h.e&&!h.s) t.ho=t.ho.filter(x=>x!==h); } else if(v) t.ho.push({o,[k]:v}); }
+function costoD(o){ S.diaTmp[S.diaE].ct=o===S.taller.id?null:o; hojaD('ruta'); }
+function marcarDia(k){ S.diaTmp[S.diaE].estado=k; cierraHojaD(); pintaDia(); }
+function diaTodos(){ S.diaY=$('#sheetBody').scrollTop; Object.values(S.diaTmp).forEach(t=>{ if(!t.estado) t.estado='presente'; }); pintaDia(); }
+/* What is wrong with the typed times of one employee, if anything */
+function errorHoras(id){
+  const t=S.diaTmp[id]; if(!conObra(t.estado)) return '';
+  for(const v of visitasDia(id,S.diaF,t.ho)){ const n=nomOb(v.o);
+    if(v.qr){ if(v.mano&&v.s<=v.e) return n+': the exit must be after '+hTxt(v.e); continue; }
+    if(v.e==null||v.s==null) return n+': type both times'; if(v.s<=v.e) return n+': the exit must be after the entry'; }
+  return '';
 }
 async function guardarDia(){
-  const ups=[], dels=[];
+  const ini=JSON.parse(S.diaIni||'{}'), ups=[], dels=[], b=$('#dia_g'), sem=S.diaSem; if(!S.diaIni||b?.disabled) return;
   for(const [eid,t] of Object.entries(S.diaTmp)){
+    if(JSON.stringify(t)===JSON.stringify(ini[eid])) continue; /* only what changed */
     if(!t.estado){ if(t.id) dels.push(t.id); continue; }
-    const pag=t.estado==='excusa'&&t.pag, conHE=t.estado==='presente'||t.estado==='tardanza', ob=conObra(t.estado)?t.ob:[];
-    ups.push({empleado_id:eid, fecha:S.diaF, estado:t.estado, presente:['presente','tardanza','parcial'].includes(t.estado)||pag,
-      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:ob.find(x=>x!==GEN)||null, obras:ob});
+    const mal=errorHoras(eid); if(mal) return toast(S.empleados.find(e=>e.id===eid).nombre+' · '+mal,4500);
+    const pag=t.estado==='excusa'&&t.pag, con=conObra(t.estado), conHE=t.estado==='presente'||t.estado==='tardanza', ob=con?obrasT(eid):[], qr=visitasDia(eid,S.diaF,[]);
+    ups.push({empleado_id:eid, fecha:S.diaF, estado:t.estado, presente:con||pag,
+      horas_extra:conHE?r2(t.he):0, excusa_pagada:pag, motivo:t.estado==='excusa'?(t.motivo.trim()||null):null, obra_id:ob.find(x=>x!==GEN)||null, obras:ob,
+      horas:con?t.ho.filter(h=>ob.includes(h.o)&&!qr.some(v=>v.o===h.o&&v.s!=null)).map(h=>qr.some(v=>v.o===h.o)?{o:h.o,s:h.s}:{o:h.o,e:h.e,s:h.s}):[], costo_obra:S.taller&&ob.includes(S.taller.id)?t.ct:null});
   }
-  if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'});
-    if(error) return toast(/obras/.test(error.message)?'Run the attendance-projects SQL in Supabase first':'Error: '+error.message); }
-  if(dels.length){ const {data,error}=await sb.from('asistencia').delete().in('id',dels).select('id'); if(error) return toast('Error: '+error.message);
-    if((data||[]).length<dels.length){ cerrar(); await cargar(); return toast('Some attendance could not be deleted'); } }
-  cerrar(); await cargar(); toast('Attendance saved');
+  const sale=async m=>{ await cargar(); if(sem) verSemEmp(sem); else cerrar(); if(m) toast(m); };
+  if(!ups.length&&!dels.length) return sem?verSemEmp(sem):cerrar();
+  if(b) b.disabled=true; const mal=m=>{ if(b) b.disabled=false; return toast(m,5000); };
+  if(ups.length){ const {error}=await sb.from('asistencia').upsert(ups,{onConflict:'empleado_id,fecha'}); if(error) return mal('Not saved: '+error.message); }
+  if(dels.length){ const {data,error}=await sb.from('asistencia').delete().in('id',dels).select('id'); if(error) return mal('Not saved: '+error.message);
+    if((data||[]).length<dels.length) return sale('Some attendance could not be deleted'); }
+  await sale('Attendance saved');
+}
+/* Workshop: not a project. It has its own QR, place and schedule, and lives in Payroll */
+const IC_TALLER=svgD('<path d="M3 20V9l9-5 9 5v11M3 20h18M8 20v-7h8v7M8 16.500h8"/>',27);
+function cardTaller(){
+  const o=S.taller; if(!o) return ''; const n=new Set((S.mEmp||[]).filter(m=>m.obra_id===o.id&&m.fecha===hoy()).map(m=>m.empleado_id)).size;
+  return `<div class="card" style="display:flex;align-items:center;gap:14px"><span style="width:52px;height:52px;border-radius:50%;flex:none;background:#f1e2c9;color:#6b4218;display:flex;align-items:center;justify-content:center">${IC_TALLER}</span>
+    <div style="flex:1;min-width:0"><h2 style="margin:0;font-size:18px">Workshop</h2><div class="s">${!o.qr_token||o.lat==null?'Create its QR and set its location':n===1?'1 person today':n+' people today'}</div></div>
+    <button onclick="formQR('${o.id}')" aria-label="Workshop QR and settings" title="Workshop QR and settings" style="height:44px;padding:0 15px;border:0;border-radius:22px;background:#d8eafc;color:#2b4f73;display:inline-flex;align-items:center;gap:11px;cursor:pointer;flex:none">${IC_QR}<span style="width:1px;height:20px;background:#a9c7ea"></span>${IC_LLAVE}</button></div>`;
 }
 
 /* Payments: weekly and daily staff by week (Monday to Saturday), biweekly and monthly staff by half month */
@@ -1252,7 +1514,10 @@ function calcNomina(){
     const ad=pendAdel(e.id);
     /* Older payments could have other dates: they count as this period when they cover enough of it */
     const ya=S.pagos.find(p=>p.empleado_id===e.id&&diasComunes(p,desde,hasta)>=(semanal?3:6));
-    const base={e,semanal,desde,hasta,he,td,ad,ya};
+    const dd=Array.from({length:7},(_,i)=>sumaDias(ini,i)).filter(f=>semanal&&f<=hasta).map(f=>{ const a=as.find(x=>x.fecha===f); return {f,a,j:a?jorA(a):null}; }).filter(d=>d.a||d.f>=lun);
+    const dias0=semanal?dd:as.slice().sort((x,y)=>x.fecha.localeCompare(y.fecha)).map(a=>({f:a.fecha,a,j:jorA(a)}));
+    const min=sum(dd,d=>d.j?d.j.min:d.a?factorDia(d.a)*480:0), faltan=semanal?dd.filter(d=>d.j?.falta&&d.f!==hoy()).length:0;
+    const base={e,semanal,desde,hasta,he,td,ad,ya,dd:dias0,min,faltan};
     if(e.tipo_sueldo==='mensual'){
       const faltas=sum(as,a=>1-factorDia(a));
       const bruto=r2(Math.max(0,(Number(e.sueldo)||0)/2 - faltas*td) + he*(td/8)*1.35);
@@ -1261,46 +1526,74 @@ function calcNomina(){
     const dias=sum(as,factorDia);
     /* A full week pays the exact salary (the daily rate is rounded) */
     const bruto=r2((e.tipo_sueldo==='semanal'?dias*(Number(e.sueldo)||0)/DIAS_PERIODO.semanal:dias*td) + he*(td/8)*1.35);
-    return {...base,dias,bruto,neto:r2(bruto-ad)};
-  }).filter(x=>x.dias>0||x.ya||(x.mensual&&x.e.activo));
+    return {...base,dias,bruto,neto:bruto>0?r2(bruto-ad):0};
+  }).filter(x=>x.dd.some(d=>d.a)||x.ya||(x.mensual&&x.e.activo));
 }
-function tarjPago(f){
-  return `<div class="card">
-    <div class="item"><div><div class="t">${esc(f.e.nombre)}</div><div class="s">${f.mensual?`Half month ${fmt((Number(f.e.sueldo)||0)/2)}${f.faltas?` − ${f.faltas} absence days × ${fmt(f.td)}`:''}`:`${f.dias} days × ${fmt(f.td)}`}${f.he?` + ${f.he} h overtime`:''}</div>
-      ${!f.ya&&f.ad?`<div class="s neg">Advances to deduct: ${fmt(f.ad)}</div>`:''}</div>
-      <div class="amt">${fmt(f.ya?f.ya.neto:f.neto)}${(f.ya?Number(f.ya.descuentos):f.ad)?`<div class="s">before advances ${fmt(f.ya?f.ya.bruto:f.bruto)}</div>`:''}</div></div>
-    <div style="margin-top:8px;display:flex;justify-content:flex-end;align-items:center;gap:8px">${f.ya?`<span class="tag d">Paid</span><button class="btn sm sec" style="display:inline-flex;align-items:center;gap:6px" onclick="verPago('${f.ya.id}')">${ic('camera',16)} ${f.ya.fotos?.length?'Receipt ('+f.ya.fotos.length+')':'Add receipt'}</button>`:`<button class="btn sm" onclick="pagar('${f.e.id}')">Record payment</button>`}</div>
-  </div>`;
+/* Weekly report: one line per employee; tap to see his days and his account */
+const IC_OK='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+const semTxt=(a,b)=>{ const F=x=>new Date(x+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric'}); return F(a)+' to '+(a.slice(0,7)===b.slice(0,7)?Number(b.slice(8)):F(b)); };
+const sinPagar=f=>!f.ya&&f.bruto>0;
+const listaPago=f=>sinPagar(f)&&!f.faltan;
+function filaPago(f,i){
+  const T=f.dd.map(d=>DIA_C[estadoDe(d.a)][0]);
+  return `<button onclick="verSemEmp('${f.e.id}')" style="width:100%;border:0;${i?'border-top:1px solid #edf0ee;':''}background:none;color:var(--tx);font-family:inherit;min-height:76px;padding:12px 16px;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer">
+    <span style="width:46px;height:46px;border-radius:50%;flex:none;background:${colE(f.e.id)}66;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800">${esc(iniDe(f.e.nombre))}</span>
+    <span style="flex:1;min-width:0"><span style="display:block;font-size:16px;line-height:21px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.e.nombre)}</span>
+      <span style="display:flex;align-items:center;gap:5px;margin-top:6px">${f.semanal?T.map(c=>`<span style="width:11px;height:11px;border-radius:50%;flex:none;background:${c}"></span>`).join('')+`<span style="margin-left:5px;font-size:13px;line-height:16px;font-weight:600;color:#5f6a66;white-space:nowrap">${Math.round(f.min/60)} h</span>`:`<span style="font-size:13px;line-height:16px;font-weight:600;color:#5f6a66">${f.mensual?(f.faltas?r2(f.faltas)+(f.faltas===1?' absence':' absences'):'Half month'):r2(f.dias)+' days'}</span>`}</span></span>
+    <span style="text-align:right;flex:none"><span style="display:block;font-size:16px;line-height:21px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(f.ya?f.ya.neto:f.neto)}</span>${f.ya?`<span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:13px;line-height:16px;font-weight:700;color:#2e6e53">${IC_OK}Paid</span>`:f.faltan?`<span style="display:block;margin-top:4px;font-size:13px;line-height:16px;font-weight:700;color:#7a5a0d">${f.faltan===1?'1 exit missing':f.faltan+' exits missing'}</span>`:''}</span></button>`;
 }
 function vPagos(){
-  const filas=calcNomina(), sems=filas.filter(f=>f.semanal), quin=filas.filter(f=>!f.semanal), pend=sems.filter(f=>!f.ya);
+  const filas=calcNomina(), sems=filas.filter(f=>f.semanal), quin=filas.filter(f=>!f.semanal), pend=sems.filter(sinPagar), listos=pend.filter(listaPago);
   const lun=semSel(), sab=sumaDias(lun,5), q=quincenaDe(sab), act=lunesDe(hoy()), hist=S.pagos.slice(0,40);
-  return `<div class="card"><div class="h" style="margin:0"><button class="btn sm sec" aria-label="Previous week" onclick="moverSem(-1)">‹</button>
-      <div style="text-align:center"><h2 style="margin:0">${rangoTxt(lun,sab)}</h2><div class="s">${lun===act?'This week':lun===sumaDias(act,-7)?'Last week':'Week of '+lun.slice(0,4)}</div></div>
-      <button class="btn sm sec" aria-label="Next week" onclick="moverSem(1)" ${lun>=act?'disabled style="opacity:.35"':''}>›</button></div></div>
-  <div class="stats"><div class="stat"><span>To pay</span><b>${fmt(sum(pend,f=>f.neto))}</b></div><div class="stat"><span>Employees</span><b>${pend.length}</b></div></div>
-  ${sems.map(tarjPago).join('') || '<div class="empty">No days worked in this week.</div>'}
-  ${pend.length>1?`<button class="btn full" onclick="pagarTodos()">Record payment for all</button>`:''}
-  ${quin.length?`<div class="h" style="margin:16px 4px 8px"><h2>Half month · ${rangoTxt(...q)}</h2></div>${quin.map(tarjPago).join('')}`:''}
-  <div class="card" style="margin-top:12px"><div class="h"><h2>Recorded payments</h2></div>
+  const caja=L=>`<div style="background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 2px 12px rgba(120,130,150,.12)">${L.map(filaPago).join('')}</div>`;
+  const fl=(k,l,p,no)=>`<button onclick="moverSem(${k})" aria-label="${l}" ${no?'disabled':''} style="width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:#23272b;display:flex;align-items:center;justify-content:center;flex:none;padding:0;cursor:pointer;${no?'opacity:.35':''}">${svgD(p)}</button>`;
+  return `<div style="background:#d8eafc;border-radius:28px;padding:18px 16px 50px;text-align:center">
+    <div style="display:flex;align-items:center;justify-content:space-between">${fl(-1,'Previous week','<path d="M15 5l-7 7 7 7"/>')}<div><h2 style="margin:0;font-size:19px;line-height:25px;font-weight:800">${semTxt(lun,sab)}</h2><div style="font-size:13px;line-height:18px;font-weight:600;color:#43607c">${lun===act?'This week':lun===sumaDias(act,-7)?'Last week':'Monday to Saturday'}</div></div>${fl(1,'Next week','<path d="M9 5l7 7-7 7"/>',lun>=act)}</div>
+    <div style="font-size:14px;line-height:20px;font-weight:600;color:#43607c;margin-top:14px">${pend.length||!sems.some(f=>f.ya)?'To pay':'Everyone is paid'}</div><div style="font-size:34px;line-height:42px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums">${fmt(sum(pend,f=>f.neto))}</div></div>
+  <div style="margin:-32px 10px 0;position:relative">${sems.length?caja(sems):'<div style="background:#fff;border-radius:24px"><div class="empty">No days worked in this week.</div></div>'}</div>
+  ${listos.length?`<button class="btn full" style="height:54px;margin-top:14px" onclick="pagarTodos()">Record ${listos.length===sems.filter(f=>!f.ya).length?'all payments':'payments'} (${listos.length})</button>`:''}
+  ${quin.length?`<div class="h" style="margin:22px 6px 10px"><h2>Half month · ${rangoTxt(...q)}</h2></div>${caja(quin)}`:''}
+  <div class="card" style="margin-top:18px"><div class="h"><h2>Recorded payments</h2></div>
   ${hist.length?`<div class="s" style="margin-bottom:6px">Tap a payment to add or see its receipt.</div><table><tr><th>Date</th><th>Employee</th><th class="n">Paid</th></tr>${hist.map(p=>`<tr onclick="verPago('${p.id}')" style="cursor:pointer"><td>${fecha(p.fecha_pago)}</td><td>${esc(nomEmp(p.empleado_id))}${p.fotos?.length?` <span style="color:var(--accd);vertical-align:-3px">${ic('camera',14)}</span>`:''}</td><td class="n">${fmtA(p.neto)}</td></tr>`).join('')}</table>`:'<div class="empty">No payments yet.</div>'}</div>`;
+}
+function verSemEmp(id){
+  const f=calcNomina().find(x=>x.e.id===id); if(!f) return cerrar();
+  const cta=k=>f.dd.filter(d=>estadoDe(d.a)===k).length, trab=f.dd.filter(d=>d.a&&fue(d.a)).length, col=colE(id);
+  const res=[[trab,trab===1?'day':'days'],...(f.semanal?[[Math.round(f.min/60)+' h','worked']]:[]),[cta('tardanza'),'late'],[cta('ausente'),'absent']];
+  const fila=d=>{ const k=estadoDe(d.a), c=DIA_C[k], j=d.j, ob=d.a&&conObra(k)?obrasDia(d.a):[], n=new Date(d.f+'T12:00:00');
+    const der=!d.a?'':f.semanal&&j?(j.falta?'<span style="color:#7a5a0d">'+(d.f===hoy()?'Still there':'Exit missing')+'</span>':durTxt(j.min)+(j.tarde?`<span style="display:block;font-size:13px;line-height:16px;font-weight:700;color:#7a5a0d">From ${desdeTxt(j.desde)}</span>`:'')):(v=>v===1?'1 day':v===.5?'½ day':v?r2(v)+' day':'—')(factorDia(d.a));
+    return `<button onclick="abrirDia('${d.f}','${id}')" style="width:100%;border:0;border-bottom:1px solid #edf0ee;background:none;color:var(--tx);font-family:inherit;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;text-align:left;cursor:pointer"><span style="width:38px;height:38px;border-radius:50%;flex:none;background:${c[2]};color:${c[1]};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800">${n.toLocaleDateString('en-US',{weekday:'narrow'})}${n.getDate()}</span><span style="flex:1;min-width:0"><span style="display:block;font-size:15px;line-height:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ob.length>1?ob.length+' projects':ob.length?esc(nomOb(ob[0])):estTxt(k)}</span><span style="display:block;font-size:13px;line-height:17px;font-weight:600;color:#5f6a66">${j?hTxt(j.ini)+' to '+hTxt(j.fin):k==='excusa'?(d.a.excusa_pagada?'Paid day':'No pay'):k==='ausente'?'No pay':d.a?(ob.length?estTxt(k)+', no times':'No times'):'Tap to mark'}${Number(d.a?.horas_extra)?' · +'+Number(d.a.horas_extra)+' h overtime':''}</span></span><span style="font-size:15px;font-weight:800;white-space:nowrap;text-align:right">${der}</span></button>`; };
+  const L=(t,v,b)=>`<div style="display:flex;justify-content:space-between;gap:12px;${b||''}"><span ${b?'':'style="color:#4a5451"'}>${t}</span><span style="font-weight:${b?800:700};white-space:nowrap">${v}</span></div>`;
+  const ex=r2(f.he*(f.td/8)*1.35), base=r2(f.bruto-ex), mas=f.semanal&&f.dd.some(d=>d.j&&d.j.min>(sabMedio(f.e,d.f)?240:480));
+  const cta2=f.ya?[L('Before advances',fmt(f.ya.bruto)),Number(f.ya.descuentos)?L('Advance','− '+fmt(f.ya.descuentos)):'',L('Paid',fmt(f.ya.neto),'border-top:1px solid #d9dfdc;margin-top:6px;padding-top:6px;font-size:18px;font-weight:800')]
+    :[L(f.mensual?'Half month'+(f.faltas?', '+r2(f.faltas)+(f.faltas===1?' absence':' absences'):''):f.semanal?durTxt(Math.round(f.dias*480)):r2(f.dias)+' days',fmt(base)),f.he?L('Overtime, '+r2(f.he)+' h',fmt(ex)):'',f.ad&&f.bruto?L('Advance','− '+fmt(f.ad)):'',L('To pay',fmt(f.neto),'border-top:1px solid #d9dfdc;margin-top:6px;padding-top:6px;font-size:18px;font-weight:800')];
+  abrir(`<div id="sem_v" style="margin:-34px -16px 0;padding:34px 20px 48px;background:${col}77;text-align:center">
+    <div style="display:flex;align-items:center;justify-content:space-between">${ATRAS('cerrar()','Back to the week')}<span style="font-size:14px;font-weight:600">${semTxt(f.desde,f.hasta)}</span><span style="width:44px"></span></div>
+    <div style="margin-top:6px;font-size:24px;line-height:30px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.e.nombre)}</div>
+    <div style="display:flex;justify-content:center;gap:26px;margin-top:12px">${res.map(([v,t])=>`<div><div style="font-size:20px;line-height:24px;font-weight:800">${v}</div><div style="font-size:13px;line-height:17px;font-weight:600">${t}</div></div>`).join('')}</div></div>
+  <div style="position:relative;margin:-28px -16px -16px;background:#fff;border-radius:34px 34px 0 0;padding:14px 20px calc(20px + env(safe-area-inset-bottom))">
+    ${f.dd.map(fila).join('')}
+    <div style="background:#f3f5f4;border-radius:22px;padding:12px 16px;margin-top:14px;font-size:15px;line-height:27px;font-variant-numeric:tabular-nums">${cta2.join('')}</div>
+    ${mas&&!f.ya?'<div class="s" style="text-align:center;margin-top:10px">Extra time is paid only when you add it as overtime.</div>':''}
+    ${f.ya?`<div style="border-radius:27px;height:54px;margin-top:16px;font-size:16px;font-weight:700;background:#d3f1e2;color:#235a3e;display:flex;align-items:center;justify-content:center;gap:8px">${IC_OK}Paid</div><button class="btn sec full" style="height:50px;margin-top:10px" onclick="verPago('${f.ya.id}')">${f.ya.fotos?.length?'See the receipt':'Add the receipt'}</button>`
+    :f.bruto>0?`<button class="btn full" style="height:54px;margin-top:16px" onclick="pagar('${id}')">Record payment</button>`:''}</div>`);
 }
 async function pagarUno(f){
   const {error}=await sb.from('pagos_nomina').insert({empleado_id:f.e.id,obra_id:null,desde:f.desde,hasta:f.hasta,dias_trabajados:f.dias,bruto:f.bruto,descuentos:f.ad,neto:f.neto,fecha_pago:hoy()});
   if(error){ toast('Error: '+error.message); return false; }
-  if(f.ad) await sb.from('adelantos').update({descontado:true}).eq('empleado_id',f.e.id).eq('descontado',false);
+  if(f.ad){ const r=await sb.from('adelantos').update({descontado:true}).eq('empleado_id',f.e.id).eq('descontado',false); if(r.error) toast('Payment recorded, but his advance is still pending: '+r.error.message,6000); }
   return true;
 }
 async function pagar(eid){
-  const f=calcNomina().find(x=>x.e.id===eid&&!x.ya); if(!f) return;
-  if(!confirm(`Record payment to ${f.e.nombre} for ${fmt(f.neto)}?`)) return;
-  if(await pagarUno(f)){ await cargar(); toast('Payment recorded'); }
+  const f=calcNomina().find(x=>x.e.id===eid&&sinPagar(x)); if(!f||S.pagando) return;
+  const av=f.faltan?`${f.faltan===1?'1 day has':f.faltan+' days have'} no exit and will be paid as 0 hours. `:'';
+  if(await preguntar(`${av}Record payment to ${f.e.nombre} for ${fmt(f.neto)}?`,'Record','Cancel')!==true) return;
+  S.pagando=1; try{ if(await pagarUno(f)){ await cargar(); if($('#sem_v')&&!$('#sheet').hidden) verSemEmp(eid); toast('Payment recorded'); } } finally{ S.pagando=0; }
 }
 async function pagarTodos(){
-  const pend=calcNomina().filter(f=>f.semanal&&!f.ya);
-  if(!confirm(`Record ${pend.length} payments totaling ${fmt(sum(pend,f=>f.neto))}?`)) return;
-  let ok=0; for(const f of pend) if(await pagarUno(f)) ok++;
-  await cargar(); toast(ok===pend.length?'Payments recorded':`${ok} of ${pend.length} payments recorded`);
+  const pend=calcNomina().filter(f=>f.semanal&&listaPago(f)); if(!pend.length||S.pagando) return;
+  if(await preguntar(`Record ${pend.length} ${pend.length===1?'payment':'payments'} totaling ${fmt(sum(pend,f=>f.neto))}?`,'Record','Cancel')!==true) return;
+  S.pagando=1; try{ let ok=0; for(const f of pend) if(await pagarUno(f)) ok++; await cargar(); toast(ok===pend.length?'Payments recorded':`${ok} of ${pend.length} payments recorded`); } finally{ S.pagando=0; }
 }
 /* A recorded payment, with the photo of the transfer receipt */
 function verPago(id){
@@ -2603,33 +2896,27 @@ function seccionAsis(o){
   for(let i=0;i<off;i++) cel+='<div class="d vac"></div>';
   for(let d=1;d<=nd;d++){ const f=`${S.asM}-${String(d).padStart(2,'0')}`, g=agrupaMarcas(ms.filter(x=>x.fecha===f));
     cel+=`<div class="d ${!g.length?'':g.some(x=>x.tarde)?'part':'full'} ${f===hoy()?'hoy':''}" ${g.length?`onclick="verMarcas('${o.id}','${f}')"`:'style="cursor:default"'}><span>${d}</span><span class="c">${g.length||''}</span></div>`; }
-  return `<div class="card" id="asis_ob"><div class="h"><h2>Attendance</h2><button class="btn sm sec" onclick="formQR('${o.id}')">QR &amp; settings</button></div>
+  return `<div class="card" id="asis_ob"><div class="h"><h2>Attendance</h2><button onclick="formQR('${o.id}')" aria-label="QR and settings" title="QR and settings" style="height:44px;padding:0 15px;border:0;border-radius:22px;background:#d8eafc;color:#2b4f73;display:inline-flex;align-items:center;gap:11px;cursor:pointer;flex:none">${IC_QR}<span style="width:1px;height:20px;background:#a9c7ea"></span>${IC_LLAVE}</button></div>
     <div class="h"><button class="btn sm sec" aria-label="Previous month" onclick="mesAsis(-1)">‹</button><div class="t">${new Date(y,m-1,15).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</div><button class="btn sm sec" aria-label="Next month" onclick="mesAsis(1)">›</button></div>
     <div class="cal">${cel}</div>
-    <div class="s" style="margin-top:8px">${!o.qr_token||o.lat==null?'Set the location and print the QR in “QR &amp; settings”.':'Employees and subcontractors who scanned the QR. Tap a day to see times and photos. Yellow: someone was late.'}</div></div>`;
+    <div class="s" style="margin-top:8px">${!o.qr_token||o.lat==null?'Tap the QR button to create this project’s QR and set its location.':'Employees and subcontractors who scanned the QR. Tap a day to see times and photos. Yellow: someone was late.'}</div></div>`;
 }
-function filaMarca(g,conObraN){
+function filaMarca(g){
   const foto=(m,l)=>m?`<button data-foto="${esc(m.foto)}" aria-label="${l} photo of ${esc(g.nombre)}" style="border:0;padding:0;width:52px;height:52px;border-radius:50%;background:#e7e9eb;overflow:hidden;flex:none;cursor:pointer"><img alt="" style="width:100%;height:100%;object-fit:cover;opacity:0"></button>`:'';
-  return `<div style="padding:12px 0;border-top:1px solid var(--bd)"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="t">${esc(g.nombre)}</div><div class="s">${g.sub?'Subcontractor':'Employee'}${conObraN?' · '+esc(nomObra(g.obra)):''}</div></div>${g.tarde?chipSub('Late','#fff4c9','#7a5a0d'):''}</div>
+  return `<div style="padding:12px 0;border-top:1px solid var(--bd)"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="t">${esc(g.nombre)}</div><div class="s">${g.sub?'Subcontractor':'Employee'}</div></div>${g.tarde?chipSub('Late','#fff4c9','#7a5a0d'):''}</div>
     <div style="display:flex;gap:14px;margin-top:8px">${[['entrada','In'],['salida','Out']].map(([k,l])=>`<div style="flex:1;display:flex;align-items:center;gap:8px">${foto(g[k],l)}<div><div class="s" style="margin:0">${l}</div><b style="font-size:14px;white-space:nowrap">${g[k]?horaM(g[k].hora):'—'}</b></div></div>`).join('')}</div></div>`;
 }
 async function fotosMarcas(raiz){
-  const bs=[...raiz.querySelectorAll('[data-foto]')]; if(!bs.length) return;
-  const us=await urlsMedia(bs.map(b=>b.dataset.foto));
-  bs.forEach((b,i)=>{ if(!us[i]) return; const im=b.querySelector('img'); im.onload=()=>{ im.style.opacity=1; }; im.src=us[i]; b.onclick=e=>{ e.stopPropagation(); visor(us.map(u=>({u,v:false})),i); }; });
+  const bs=[...raiz.querySelectorAll('[data-foto],[data-mini]')]; if(!bs.length) return;
+  const us=await urlsMedia(bs.map(b=>b.dataset.foto||b.dataset.mini)), gr=us.filter((u,i)=>u&&bs[i].dataset.foto);
+  bs.forEach((b,i)=>{ if(!us[i]) return; const im=b.querySelector('img'); im.onload=()=>{ im.style.opacity=1; }; im.src=us[i]; if(!b.dataset.foto) return;
+    const ve=e=>{ e.stopPropagation(); visor(gr.map(u=>({u,v:false})),gr.indexOf(us[i])); }; b.onclick=ve; if(b.tagName!=='BUTTON') b.onkeydown=e=>{ if(e.key==='Enter') ve(e); }; });
 }
 function verMarcas(oid,f){
   const g=agrupaMarcas((S.marcas[oid+f.slice(0,7)]||[]).filter(x=>x.fecha===f));
   abrir(`<h2>${new Date(f+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h2><div class="s" style="margin-bottom:10px">${esc(nomObra(oid))}</div>
   <div class="card">${g.map(x=>filaMarca(x)).join('')}</div><button class="btn sec full" onclick="cerrar()">Close</button>`);
   fotosMarcas($('#sheetBody'));
-}
-/* Payroll: what each employee scanned that day, under his row */
-async function marcasDia(f){
-  const {data}=await sb.from('marcas').select('*').eq('fecha',f).not('empleado_id','is',null).order('hora');
-  if(S.diaF!==f||$('#sheet').hidden) return;
-  const G=agrupaMarcas(data||[]);
-  S.empleados.forEach(e=>{ const el=$('#mq_'+e.id), g=G.filter(x=>x.id===e.id); if(el&&g.length){ el.innerHTML=g.map(x=>filaMarca(x,true)).join(''); fotosMarcas(el); } });
 }
 /* QR, schedule, location and radius of each project */
 const urlQR=o=>{ const u=new URL('marcar.html',location.href); u.search='?o='+o.qr_token; u.hash=''; return u.href; };
@@ -2665,40 +2952,104 @@ function matrizTexto(t){
 function matrizQR(o){ const M=matrizTexto(urlQR(o)); return {getModuleCount:()=>M.length,isDark:(r,c)=>!!M[r][c]}; }
 function pintarQR(o){
   const el=$('#qr_box'); if(!el||!o.qr_token) return;
-  try{ const q=matrizQR(o), n=q.getModuleCount(); let d=''; for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) d+=`M${c} ${r}h1v1h-1z`;
-    el.innerHTML=`<svg viewBox="-2 -2 ${n+4} ${n+4}" width="150" height="150" shape-rendering="crispEdges" role="img" aria-label="Attendance QR"><path d="${d}" fill="#23272b"/></svg>`; }
+  try{ el.innerHTML=`<div role="img" aria-label="Attendance QR">${dibQR(matrizTexto(urlQR(o)),156,'#23272b')}</div>`; }
   catch(e){ el.textContent=e.message; }
+}
+const IC_QR='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21v-.01M17.500 21H21v-3.500"/></svg>';
+const IC_LLAVE='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.700 6.300a1 1 0 0 0 0 1.400l1.600 1.600a1 1 0 0 0 1.400 0l3.770-3.770a6 6 0 0 1-7.940 7.940l-6.910 6.910a2.120 2.120 0 0 1-3-3l6.910-6.910a6 6 0 0 1 7.940-7.940l-3.760 3.760z"/></svg>';
+const IC_QIMP='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-8h16v8h-3"/><path d="M7 14h10v7H7z"/></svg>';
+const IC_QREN='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.500-4L3 9.500M4 13a8 8 0 0 0 14.500 4L21 14.500"/><path d="M3 4.500v5h5M21 19.500v-5h-5"/></svg>';
+const CIUDAD=`<svg viewBox="0 0 390 170" preserveAspectRatio="xMidYMax slice" style="position:absolute;left:0;bottom:0;width:100%;height:150px" aria-hidden="true"><circle fill="#ffe08a" cx="118" cy="52" r="30"></circle><g fill="#ffffff" opacity=".75"><rect x="28" y="22" width="62" height="14" rx="7"></rect><rect x="44" y="12" width="30" height="16" rx="8"></rect><rect x="250" y="8" width="54" height="12" rx="6"></rect></g><g fill="#ffffff" opacity=".5"><rect x="0" y="92" width="44" height="90" rx="6"></rect><rect x="118" y="78" width="36" height="100" rx="6"></rect><rect x="222" y="86" width="40" height="90" rx="6"></rect><rect x="344" y="74" width="50" height="100" rx="6"></rect></g><rect x="26" y="70" width="58" height="110" rx="8" fill="#8EC5FC"></rect><rect x="146" y="44" width="62" height="130" rx="8" fill="#A8E6CF"></rect><rect x="92" y="98" width="46" height="80" rx="8" fill="#FFD3A5"></rect><rect x="296" y="88" width="56" height="90" rx="8" fill="#FFD3A5"></rect><g fill="#ffffff" opacity=".8"><rect x="35" y="82" width="7" height="9" rx="2"></rect><rect x="35" y="99" width="7" height="9" rx="2"></rect><rect x="35" y="116" width="7" height="9" rx="2"></rect><rect x="50" y="82" width="7" height="9" rx="2"></rect><rect x="50" y="99" width="7" height="9" rx="2"></rect><rect x="50" y="116" width="7" height="9" rx="2"></rect><rect x="65" y="82" width="7" height="9" rx="2"></rect><rect x="65" y="99" width="7" height="9" rx="2"></rect><rect x="65" y="116" width="7" height="9" rx="2"></rect><rect x="156" y="57" width="7" height="9" rx="2"></rect><rect x="156" y="74" width="7" height="9" rx="2"></rect><rect x="156" y="91" width="7" height="9" rx="2"></rect><rect x="156" y="108" width="7" height="9" rx="2"></rect><rect x="171" y="57" width="7" height="9" rx="2"></rect><rect x="171" y="74" width="7" height="9" rx="2"></rect><rect x="171" y="91" width="7" height="9" rx="2"></rect><rect x="171" y="108" width="7" height="9" rx="2"></rect><rect x="186" y="57" width="7" height="9" rx="2"></rect><rect x="186" y="74" width="7" height="9" rx="2"></rect><rect x="186" y="91" width="7" height="9" rx="2"></rect><rect x="186" y="108" width="7" height="9" rx="2"></rect><rect x="101" y="109" width="7" height="9" rx="2"></rect><rect x="101" y="126" width="7" height="9" rx="2"></rect><rect x="116" y="109" width="7" height="9" rx="2"></rect><rect x="116" y="126" width="7" height="9" rx="2"></rect><rect x="305" y="100" width="7" height="9" rx="2"></rect><rect x="305" y="117" width="7" height="9" rx="2"></rect><rect x="320" y="100" width="7" height="9" rx="2"></rect><rect x="320" y="117" width="7" height="9" rx="2"></rect><rect x="335" y="100" width="7" height="9" rx="2"></rect><rect x="335" y="117" width="7" height="9" rx="2"></rect></g><g stroke="#5b636b" stroke-width="3" stroke-linecap="round" fill="none"><path d="M240 170V34M226 34h100M240 18v16M240 18l70 16M240 18l-14 16M302 34v26"></path><path d="M233 60l14 14M247 60l-14 14M233 88l14 14M247 88l-14 14M233 116l14 14M247 116l-14 14" stroke-width="2"></path></g><rect x="291" y="60" width="22" height="13" rx="3" fill="#f3a86b"></rect></svg>`;
+const dibQR=(M,z,col)=>{ const n=M.length; let d=''; M.forEach((f,y)=>f.forEach((v,x)=>{ if(v) d+=`M${x} ${y}h1v1h-1z`; })); return `<svg viewBox="0 0 ${n} ${n}" width="${z}" height="${z}" shape-rendering="crispEdges" aria-hidden="true" style="display:block"><path d="${d}" fill="${col}"/></svg>`; };
+/* Top of the settings sheet: sky, name of the project and its QR */
+function cabezaQR(o){
+  const pil='flex:1;height:50px;border:0;border-radius:25px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;font-family:inherit;';
+  return `<div style="border-radius:26px;overflow:hidden;background:#fff;margin-bottom:12px;box-shadow:0 2px 12px rgba(120,130,150,.13)">
+    <div style="position:relative;height:246px;background:#d8eafc;overflow:hidden">${CIUDAD}<div style="position:relative;text-align:center;padding:20px 20px 0"><div style="font-size:24px;line-height:30px;font-weight:800;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomObra(o.id))}</div><div style="font-size:13px;line-height:18px;font-weight:600;color:#43607c">Attendance</div></div></div>
+    <div style="position:relative;margin-top:-128px;padding:0 18px 18px">
+      <div id="qr_box" style="position:relative;width:196px;height:196px;margin:0 auto;border-radius:28px;background:#fff;box-shadow:0 8px 26px rgba(60,90,130,.2);display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px">${o.qr_token?'':`<div style="opacity:.1">${dibQR(matrizTexto('CMS'),148,'#2b4f73')}</div><span style="position:absolute;width:68px;height:68px;border-radius:50%;background:#d8eafc;color:#2b4f73;display:flex;align-items:center;justify-content:center;border:6px solid #fff">${IC_QR.replace('width="21" height="21"','width="28" height="28"')}</span>`}</div>
+      ${o.qr_token?`<div style="display:flex;gap:10px;margin-top:18px"><button onclick="imprimirQR('${o.id}')" style="${pil}background:var(--pri);color:#fff">${IC_QIMP}Print</button><button onclick="renovarQR('${o.id}')" style="${pil}background:#ffe9d4;color:#6b4218">${IC_QREN}Renew</button></div>`
+      :`<div style="text-align:center;font-size:14px;line-height:20px;color:var(--mut);margin:16px 6px 14px">One code for ${o===S.taller?'the workshop':'this project'}. Your team scans it to check in and out.</div><button onclick="renovarQR('${o.id}')" style="${pil}width:100%;background:#2a7d56;color:#fff">Create QR</button>`}
+    </div></div>`;
 }
 const subsQR=oid=>subsObra(oid).filter(s=>(s.estado||'proceso')==='proceso');
 function formQR(id){
-  const o=S.obras.find(x=>x.id===id), sups=S.suplidores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)), act=subsQR(id);
-  abrir(`<h2>${esc(o.nombre)}</h2><div class="s" style="margin-bottom:12px">Attendance settings</div>
-  <div class="card" style="display:flex;gap:14px;align-items:center"><div id="qr_box" class="s" style="width:150px;min-height:150px;flex:none;display:flex;align-items:center;justify-content:center;text-align:center">${o.qr_token?'Loading…':'No QR yet'}</div>
-    <div style="flex:1;display:flex;flex-direction:column;gap:8px">${o.qr_token?`<button class="btn" onclick="imprimirQR('${id}')">Print QR</button><button class="btn" style="background:#ffe3c7;color:#6b4218" onclick="renovarQR('${id}')">Renew QR</button>`:`<button class="btn" onclick="renovarQR('${id}')">Create QR</button>`}</div></div>
-  <div class="card"><div class="h"><h2>Schedule for this project</h2></div>
+  const o=obraDe(id), tl=o===S.taller, sups=S.suplidores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)), act=subsQR(id);
+  abrir(`${cabezaQR(o)}
+  <div class="card"><div class="h"><h2>${tl?'Workshop schedule':'Schedule for this project'}</h2></div>
     <div class="row"><div><label>Entry</label><input type="time" id="q_he" value="${horaObra(o,'e')}" oninput="tardeQR()"></div><div><label>Exit</label><input type="time" id="q_hs" value="${horaObra(o,'s')}"></div></div>
-    <label>Grace period (minutes)</label><input type="number" id="q_gr" inputmode="numeric" min="0" max="60" step="1" value="${o.gracia_min??10}" oninput="tardeQR()">
+    <label>Grace period (minutes)</label><input type="number" id="q_gr" inputmode="numeric" min="0" max="60" step="1" value="${o.gracia_min??20}" oninput="tardeQR()">
     <div class="s" id="q_tarde" style="margin-top:8px;font-weight:600;color:#2e6e53"></div>
-    <div class="s" style="margin-top:4px">The schedule is also used in contracts and in the itinerary.</div></div>
+    <div class="s" style="margin-top:4px">After that, his time counts from the next full hour. Each following hour has 10 minutes of grace.${tl?'':' The schedule is also used in contracts and in the itinerary.'}</div></div>
   <div class="card"><div class="h"><h2>GPS radius</h2><b style="font-size:18px" id="q_rl">${o.radio_m??150} m</b></div>
-    <input type="range" id="q_ra" min="50" max="500" step="10" value="${o.radio_m??150}" aria-label="GPS radius in meters" oninput="$('#q_rl').textContent=this.value+' m'" style="padding:0;border:0;accent-color:#4a9d86">
-    <label>Project location</label><input id="q_co" placeholder="18.470000, -69.930000" value="${o.lat!=null&&o.lng!=null?o.lat+', '+o.lng:''}">
-    <button class="btn sec full" id="q_ub" style="margin-top:8px" onclick="ubicarQR()">Use my current location</button>
-    <div class="s" style="margin-top:6px">Tap it while standing at the project, or paste the coordinates from Google Maps. Without a location nobody can check in.</div></div>
+    <input type="range" id="q_ra" min="50" max="500" step="10" value="${o.radio_m??150}" aria-label="GPS radius in meters" oninput="$('#q_rl').textContent=this.value+' m';previaMapa()" style="padding:0;border:0;accent-color:#4a9d86">
+    <label style="margin-top:14px">${tl?'Workshop location':'Project location'}</label>
+    <button onclick="abrirMapa()" aria-label="Open the map to mark the project" style="position:relative;display:block;width:100%;height:190px;border:0;padding:0;border-radius:20px;overflow:hidden;background:#e9edef;cursor:pointer;font-family:inherit"><span id="q_mp" style="position:absolute;inset:0;display:block;pointer-events:none">${cuerpoMapa()}</span><span id="q_mt" style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#fff;color:#23272b;border-radius:20px;padding:9px 18px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.2)"></span></button>
+    <button class="btn sec full" id="q_ub" style="margin-top:10px" onclick="ubicarQR()">Use my current location</button>
+    <details style="margin-top:10px"><summary class="s" style="cursor:pointer;padding:6px 0">Type the coordinates</summary><input id="q_co" aria-label="Coordinates" placeholder="18.470000, -69.930000" value="${o.lat!=null&&o.lng!=null?o.lat+', '+o.lng:''}" onchange="previaMapa()"></details>
+    <div class="s" style="margin-top:4px">Without a location nobody can check in.</div></div>
   <div class="row" style="margin:4px 0 16px"><button class="btn sec" onclick="cerrarSeguro()">Cancel</button><button class="btn" onclick="guardarQR('${id}')">Save</button></div>
-  <div class="card"><div class="h"><h2>Subcontractors on this QR</h2></div>
+  ${tl?'':`<div class="card"><div class="h"><h2>Subcontractors on this project</h2></div>
     ${act.map(s=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div class="t">${esc(supDe(s).nombre)}</div><div class="s">${esc(s.oficio||'')}</div></div>`).join('')||'<div class="s">None in progress yet.</div>'}
     <div class="s" style="margin-top:10px">Everyone in progress shows up. To add one without a price yet:</div>
     <label>Name</label><select id="q_su" onchange="$('#q_nn').hidden=this.value!=='__nuevo';const p=S.suplidores.find(x=>x.id===this.value);if(p&&p.profesion)$('#q_of').value=p.profesion"><option value=""></option>${sups.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}<option value="__nuevo">+ New subcontractor…</option></select>
     <input id="q_nn" placeholder="Full name" style="margin-top:8px" hidden>
-    <label>Trade</label><input id="q_of" placeholder="Pintura, plomería…"><button class="btn sec full" id="q_ad" style="margin-top:10px" onclick="subRapido('${id}')">Add to this QR</button></div>`);
-  tardeQR(); pintarQR(o);
+    <label>Trade</label><input id="q_of" placeholder="Pintura, plomería…"><button class="btn sec full" id="q_ad" style="margin-top:10px" onclick="subRapido('${id}')">Add to this project</button></div>`}`);
+  tardeQR(); pintarQR(o); previaMapa();
+}
+/* Map to mark the project (OpenStreetMap): the pin stays in the center and the map moves under it */
+const SDQ={lat:18.4719,lng:-69.9312};
+const mX=(lng,z)=>(lng+180)/360*256*2**z, mY=(lat,z)=>{ const s=Math.sin(lat*Math.PI/180); return (.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256*2**z; };
+const mLng=(x,z)=>x/(256*2**z)*360-180, mLat=(y,z)=>{ const n=Math.PI-2*Math.PI*y/(256*2**z); return 180/Math.PI*Math.atan(.5*(Math.exp(n)-Math.exp(-n))); };
+function pintarMapa(el,p,radio,pin){
+  const w=el.clientWidth, h=el.clientHeight, x0=mX(p.lng,p.z)-w/2, y0=mY(p.lat,p.z)-h/2, N=2**p.z; let t='';
+  const capa=el.querySelector('.mp-c'), hay=new Map([...capa.children].map(i=>[i.dataset.k,i])), usa=new Set();
+  for(let x=Math.floor(x0/256);x<=Math.floor((x0+w)/256);x++) for(let y=Math.max(0,Math.floor(y0/256));y<=Math.min(N-1,Math.floor((y0+h)/256));y++){
+    const k=p.z+'/'+((x%N+N)%N)+'/'+y; usa.add(k); let im=hay.get(k);
+    if(!im){ im=document.createElement('img'); im.alt=''; im.draggable=false; im.dataset.k=k; im.style.cssText='position:absolute;left:0;top:0;width:256px;height:256px;max-width:none'; im.src='https://tile.openstreetmap.org/'+k+'.png'; capa.appendChild(im); }
+    im.style.transform=`translate(${Math.round(x*256-x0)}px,${Math.round(y*256-y0)}px)`; }
+  hay.forEach((im,k)=>{ if(!usa.has(k)) im.remove(); });
+  const c=el.querySelector('.mp-r'), d=pin?2*radio/(156543.034*Math.cos(p.lat*Math.PI/180)/N):0; c.style.width=c.style.height=d+'px'; c.hidden=!pin; el.querySelector('.mp-p').toggleAttribute('hidden',!pin);
+}
+const cuerpoMapa=()=>`<div class="mp-c" style="position:absolute;inset:0;transform-origin:50% 50%"></div><div class="mp-r" hidden style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:rgba(74,157,134,.22);border:2px solid #2a7d56;pointer-events:none"></div>
+  <svg class="mp-p" hidden viewBox="0 0 32 42" width="38" height="50" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-96%);pointer-events:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))"><path d="M16 41C16 41 30 25 30 15.500A14 14 0 0 0 2 15.500C2 25 16 41 16 41z" fill="#2a7d56" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15.500" r="5" fill="#fff"/></svg>
+  <div style="position:absolute;right:0;bottom:0;background:rgba(255,255,255,.85);font-size:10px;line-height:16px;padding:0 6px;border-radius:8px 0 0 0;color:#33383d">© OpenStreetMap contributors</div>`;
+const leerCo=()=>{ const m=($('#q_co')?.value||'').trim().match(/^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/); return m&&Math.abs(+m[1])<=85&&Math.abs(+m[2])<=180?{lat:+m[1],lng:+m[2]}:null; };
+const zRadio=r=>r>420?14:r>200?15:r>100?16:17;
+function previaMapa(){ const el=$('#q_mp'); if(!el) return; const c=leerCo(), r=Number($('#q_ra').value)||150; pintarMapa(el,c?{...c,z:zRadio(r)}:{...SDQ,z:12},r,!!c); $('#q_mt').textContent=c?'Move the pin':'Mark it on the map'; }
+function abrirMapa(){
+  const c=leerCo(), r=Number($('#q_ra').value)||150, P=c?{...c,z:Math.max(17,zRadio(r))}:{...SDQ,z:13}, d=document.createElement('div');
+  d.id='mapaQ'; d.setAttribute('role','dialog'); d.setAttribute('aria-label','Project location'); d.style.cssText='position:fixed;inset:0;z-index:26;background:#e9edef;display:flex;flex-direction:column';
+  const red='width:48px;height:48px;border:0;border-radius:50%;background:#fff;color:#23272b;box-shadow:0 2px 10px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:600;cursor:pointer;font-family:inherit;padding:0';
+  d.innerHTML=`<div class="mp" style="position:relative;flex:1;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">${cuerpoMapa()}
+    <div style="position:absolute;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 14px);display:flex;justify-content:center;pointer-events:none"><span style="background:#fff;border-radius:22px;padding:11px 18px;font-size:14px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.15)">Move the map until the pin is on the place</span></div>
+    <div class="mp-b" style="position:absolute;right:14px;bottom:30px;display:flex;flex-direction:column;gap:10px"><button data-a="+" aria-label="Zoom in" style="${red}">+</button><button data-a="-" aria-label="Zoom out" style="${red}">−</button><button data-a="yo" aria-label="Go to my location" style="${red}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
+    <div style="background:#fff;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px"><button class="btn sec" data-a="no" style="flex:1">Cancel</button><button class="btn" data-a="si" style="flex:2;background:#2a7d56">Set location</button></div>`;
+  document.body.appendChild(d);
+  const m=d.querySelector('.mp'), capa=d.querySelector('.mp-c'), pts=new Map(); let ini=null, k=1;
+  const pinta=()=>pintarMapa(m,P,r,true), zoom=z=>{ P.z=Math.min(19,Math.max(4,z)); pinta(); };
+  const mover=(dx,dy)=>{ const x=mX(P.lng,P.z)-dx, y=Math.min(256*2**P.z-1,Math.max(1,mY(P.lat,P.z)-dy)); P.lng=((mLng(x,P.z)+540)%360)-180; P.lat=mLat(y,P.z); pinta(); };
+  const dist=()=>{ const [a,b]=[...pts.values()]; return Math.hypot(a.x-b.x,a.y-b.y)||1; };
+  m.addEventListener('pointerdown',e=>{ if(e.target.closest('button')) return; m.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(pts.size===2){ ini=dist(); k=1; } });
+  m.addEventListener('pointermove',e=>{ const a=pts.get(e.pointerId); if(!a) return; const dx=e.clientX-a.x, dy=e.clientY-a.y; a.x=e.clientX; a.y=e.clientY;
+    if(pts.size===1&&!ini) mover(dx,dy); else if(pts.size===2&&ini){ k=dist()/ini; capa.style.transform=`scale(${k})`; } });
+  const suelta=e=>{ if(!pts.delete(e.pointerId)) return; if(ini&&pts.size<2){ capa.style.transform=''; const z=Math.round(Math.log2(k)); if(z) zoom(P.z+z); } if(!pts.size) ini=null; };
+  m.addEventListener('pointerup',suelta); m.addEventListener('pointercancel',suelta);
+  let ult=0; m.addEventListener('wheel',e=>{ e.preventDefault(); if(Date.now()-ult<180) return; ult=Date.now(); zoom(P.z+(e.deltaY<0?1:-1)); },{passive:false});
+  const gira=()=>pinta(); window.addEventListener('resize',gira);
+  const yo=callado=>{ if(!navigator.geolocation) return callado||toast('This device has no location'); navigator.geolocation.getCurrentPosition(p=>{ if(!d.isConnected||(callado&&movido)) return; P.lat=p.coords.latitude; P.lng=p.coords.longitude; zoom(Math.max(P.z,p.coords.accuracy>60?16:18)); },()=>{ callado||toast('Allow location access and try again',4000); },{enableHighAccuracy:true,timeout:15000,maximumAge:0}); };
+  let movido=false; m.addEventListener('pointerdown',()=>{ movido=true; });
+  const fin=()=>{ window.removeEventListener('resize',gira); d.remove(); };
+  d.addEventListener('click',e=>{ const a=e.target.closest('[data-a]')?.dataset.a; if(!a) return;
+    if(a==='+') zoom(P.z+1); if(a==='-') zoom(P.z-1); if(a==='yo') yo(); if(a==='no') fin();
+    if(a==='si'){ if(P.z<15) return toast('Zoom in closer to place it exactly',3000); $('#q_co').value=P.lat.toFixed(6)+', '+P.lng.toFixed(6); fin(); previaMapa(); toast('Location ready. Tap Save.'); } });
+  pinta(); if(!c) yo(true); d.querySelector('[data-a="si"]').focus({preventScroll:true});
 }
 function tardeQR(){ const [h,m]=($('#q_he').value||'08:00').split(':').map(Number), t=(h*60+m+(parseInt($('#q_gr').value)||0))%1440; $('#q_tarde').textContent='Late after '+(Math.floor(t/60)%12||12)+':'+String(t%60).padStart(2,'0')+(t<720?' AM':' PM'); }
 function ubicarQR(){
   const b=$('#q_ub'); if(!navigator.geolocation) return toast('This device has no location'); b.disabled=true; b.textContent='Finding your location…';
   const fin=()=>{ if($('#q_ub')){ $('#q_ub').disabled=false; $('#q_ub').textContent='Use my current location'; } };
-  navigator.geolocation.getCurrentPosition(p=>{ fin(); const c=$('#q_co'); if(!c) return; if(p.coords.accuracy>60) return toast('Location not precise enough ('+Math.round(p.coords.accuracy)+' m). Try outdoors.',4000); c.value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6); toast('Location ready. Tap Save.'); },
+  navigator.geolocation.getCurrentPosition(p=>{ fin(); const c=$('#q_co'); if(!c) return; if(p.coords.accuracy>60) return toast('Location not precise enough ('+Math.round(p.coords.accuracy)+' m). Try outdoors.',4000); c.value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6); previaMapa(); toast('Location ready. Tap Save.'); },
     ()=>{ fin(); toast('Allow location access and try again',4000); },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 async function guardarQR(id){
@@ -2708,27 +3059,27 @@ async function guardarQR(id){
   await guardar('obras',id,d);
 }
 async function renovarQR(id){
-  const o=S.obras.find(x=>x.id===id);
+  const o=obraDe(id);
   if(o.qr_token&&await preguntar('The current QR will stop working right away and you will need to print the new one. Renew it?','Renew','Cancel')!==true) return;
   const tk=[...crypto.getRandomValues(new Uint8Array(18))].map(b=>b.toString(16).padStart(2,'0')).join('');
   const {data,error}=await sb.from('obras').update({qr_token:tk}).eq('id',id).select('id'); if(error||!data?.length) return toast('Error: '+(error?.message||'not saved'));
-  const v=['q_he','q_hs','q_gr','q_ra','q_co'].map(k=>[k,$('#'+k)?.value]); o.qr_token=tk; formQR(id); v.forEach(([k,x])=>{ if(x!=null) $('#'+k).value=x; }); $('#q_rl').textContent=$('#q_ra').value+' m'; tardeQR(); toast('QR ready');
+  const v=['q_he','q_hs','q_gr','q_ra','q_co'].map(k=>[k,$('#'+k)?.value]); o.qr_token=tk; formQR(id); v.forEach(([k,x])=>{ if(x!=null) $('#'+k).value=x; }); $('#q_rl').textContent=$('#q_ra').value+' m'; tardeQR(); previaMapa(); toast('QR ready');
 }
 async function imprimirQR(id){
-  const o=S.obras.find(x=>x.id===id); if(o.lat==null) return toast('Set the project location and save first',3500);
+  const o=obraDe(id); if(o.lat==null) return toast('Set the location and save first',3500);
   if(!window.jspdf) return toast('Could not load the PDF tool. Check your connection.');
   let q; try{ q=matrizQR(o); }catch(e){ return toast(e.message); }
   const doc=new jspdf.jsPDF({unit:'mm',format:'letter'}), W=215.9, L=130, n=q.getModuleCount(), u=L/n, x=(W-L)/2, y=78;
   doc.setFont('helvetica','bold'); doc.setFontSize(34); doc.text('Marca tu asistencia',W/2,38,{align:'center'});
   doc.setFontSize(22); doc.text(doc.splitTextToSize(o.nombre,180).slice(0,1),W/2,52,{align:'center'});
   doc.setFillColor(0,0,0); for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) doc.rect(x+c*u,y+r*u,u+.03,u+.03,'F');
-  doc.setFont('helvetica','normal'); doc.setFontSize(17); doc.text('Escanea con la cámara de tu celular',W/2,226,{align:'center'}); doc.text('al llegar y al salir de la obra.',W/2,235,{align:'center'});
+  doc.setFont('helvetica','normal'); doc.setFontSize(17); doc.text('Escanea con la cámara de tu celular',W/2,226,{align:'center'}); doc.text('al llegar y al salir '+(o===S.taller?'del taller.':'de la obra.'),W/2,235,{align:'center'});
   await descargar(doc.output('blob'),'QR asistencia - '+o.nombre.replace(/[^\p{L}\p{N} ._-]/gu,'')+'.pdf');
 }
 async function subRapido(oid){
   const b=$('#q_ad'); if(b.disabled) return; let sup=$('#q_su').value; const oficio=$('#q_of').value.trim(), nombre=$('#q_nn').value.trim();
   if(!sup) return toast('Choose the subcontractor'); if(sup==='__nuevo'&&!nombre) return toast('Enter the name'); if(!oficio) return toast('Enter the trade');
-  if(subsQR(oid).some(s=>s.suplidor_id===sup)) return toast('Already on this QR');
+  if(subsQR(oid).some(s=>s.suplidor_id===sup)) return toast('Already on this project');
   b.disabled=true;
   if(sup==='__nuevo'){ const {data,error}=await sb.from('suplidores').insert({nombre,tipo:'particular',profesion:oficio,empresa:S.emp,fotos:[]}).select().single(); if(error){ b.disabled=false; return toast('Error: '+error.message); } sup=data.id; S.suplidores.push(data); }
   const {error}=await sb.from('subcontratos').insert({obra_id:oid,suplidor_id:sup,oficio,categoria:catSugerida(oficio)||null,precio:0,adelanto:0,inicio:hoy(),estado:'proceso',multas:[]});
@@ -3394,9 +3745,9 @@ function dsAsistencia(d1,d2){
       rows:emps.map(e=>{const rs=as.filter(a=>a.empleado_id===e.id);
         return [e.nombre,cnt(rs,'presente'),cnt(rs,'tardanza'),cnt(rs,'parcial'),rs.filter(a=>estadoDe(a)==='excusa'&&a.excusa_pagada).length,rs.filter(a=>estadoDe(a)==='excusa'&&!a.excusa_pagada).length,cnt(rs,'ausente'),sum(rs,factorDia)];})},
     {t:'Detalle de asistencia', h:['Fecha','Empleado','Estado','Obras','Horas extra','Excusa pagada','Motivo'],
-      rows:as.map(a=>{const e=estadoDe(a), ob=conObra(e)?obrasDe(a):[];return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,ob.map(o=>(ob.length>1?fracTxt(1/ob.length)+' ':'')+nomOb(o)).join(', '),Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})},
+      rows:as.map(a=>{const e=estadoDe(a), ob=conObra(e)?obrasDia(a):[];return [fecha(a.fecha),nomEmp(a.empleado_id),ESTADO_ES[e]||e,ob.map(o=>(ob.length>1?fracTxt(1/ob.length)+' ':'')+nomObE(o)).join(', '),Number(a.horas_extra)||0,e==='excusa'?(a.excusa_pagada?'Sí':'No'):'',a.motivo||''];})},
     {t:'Mano de obra por obra', h:['Obra','Días-hombre','Costo'],
-      rows:costoPorObra(as).map(c=>[c.obra?nomOb(c.obra):'Sin obra marcada',r2(c.dias),r2(c.monto)]), num:[2], sum:[2]}
+      rows:costoPorObra(as).map(c=>[c.obra?nomObE(c.obra):'Sin obra marcada',r2(c.dias),r2(c.monto)]), num:[2], sum:[2]}
   ];
 }
 function dsEmpleados(){
