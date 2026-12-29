@@ -101,6 +101,7 @@ tr.tot td{border-top:2px solid var(--tx);font-weight:700}
 .foto{position:relative;width:96px;height:96px}
 .foto img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);background:#ddd}
 .foto button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:12px}
+.fper{display:flex;flex-wrap:wrap;gap:16px 28px;margin-top:16px}.fper b{flex:0 0 100%;font-size:13px;font-weight:400;color:var(--mut)}.fper>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.fper .fotos{margin:0}.fper .fotos:has(>.s){display:none}.ficb{width:60px;height:60px;border-radius:50%;margin:0;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
 .addfoto{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:9px 14px;border-radius:10px;background:var(--soft);color:var(--tx);font-size:14px;font-weight:600;cursor:pointer}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal .wd{text-align:center;font-size:11px;color:var(--mut);padding:2px 0}
@@ -2126,7 +2127,7 @@ async function verPersona(tipo,id){
       ${esE?dato('Salary',p.sueldo?fmt(p.sueldo)+' · '+(PAY_LBL[p.tipo_sueldo]||p.tipo_sueldo||''):'')+(adel?dato('Pending advances',fmt(adel)):''):''}</div>
     ${p.notas?`<div class="s" style="margin-top:8px;white-space:pre-line">${esc(p.notas)}</div>`:''}
   </div>
-  <div class="tcard"><div class="tc-hd"><b>ID photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID photos. Add them with the pencil.</div>'}</div></div>
+  <div class="tcard"><div class="tc-hd"><b>ID Photos <em>· ${(p.fotos_id||[]).length}</em></b></div><div id="pf_ids" class="tc-media">${(p.fotos_id||[]).length?(p.fotos_id).map((_,i)=>`<button class="tc-m" onclick="verIDPersona('${tipo}','${id}',${i})" aria-label="ID photo ${i+1}"></button>`).join(''):'<div class="s" style="grid-column:1/-1">No ID photos. Add them with the pencil.</div>'}</div></div>
   ${contratos.length?`<div class="tcard"><div class="tc-hd"><b>Contracts <em>· ${contratos.length}</em></b></div>${contratos.map(s=>{ const c=calcSub(s), e=SUB_EST[s.estado]||SUB_EST.proceso, o=S.obras.find(x=>x.id===s.obra_id);
     return `<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="verSub('${s.id}')"><div style="min-width:0"><div class="t" style="font-size:14px">${esc(o?.nombre||'Project')} · ${esc(s.oficio||'')}</div><div class="s">${fmt(c.P)} · paid ${fmt(c.pagado)}</div></div>${chipSub(e[0],e[1],e[2])}</div>`; }).join('')}</div>`:''}
   <div class="tcard"><div class="tc-hd"><b>Tasks <em>· ${pend.length} pending</em></b></div>${tareas.slice(0,6).map(t=>`<div class="item" style="border-top:1px solid #eef1ef;padding:9px 0;cursor:pointer" onclick="abrirTarea('${t.id}')"><div style="min-width:0"><div class="t" style="font-size:14px;${t.hecho?'text-decoration:line-through;color:#8a949b':''}">${esc(t.texto)}</div><div class="s">${esc([nomObra(t.obra_id),t.fecha_limite?fecha(t.fecha_limite):''].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="s">No tasks.</div>'}</div>
@@ -2139,8 +2140,9 @@ async function verIDPersona(tipo,id,i){ const p=(tipo==='emp'?S.empleados:S.supl
 /* ---------- Gallery ---------- */
 async function verIDs(i){ const L=S.idsLista||[]; const us=await urlsMedia(L.map(x=>x.p)); visor(L.map((x,k)=>({u:us[k],v:false})),i); }
 /* ID photos (cédula / passport) for employees and suppliers. Files go under ids/ with the person's name, and are never deleted */
-const bloqueID=()=>`<label>ID photos (cédula / passport)</label><div id="s_ids" class="fotos"></div>
-  <label class="addfoto">${ic('idcard',20)} Add ID photo<input type="file" accept="image/*" multiple hidden onchange="subirID(this)"></label> <span class="s" id="s_idsub"></span>`;
+/* ID card and photos of a person: only the two icons, each with its pictures beside it */
+const fotosPersona=()=>`<div class="fper"><div><b>ID Photos</b><label class="ficb" style="background:#d8eafc;color:#2b4f73" aria-label="Add ID photo" title="Add ID photo">${ic('idcard',26)}<input type="file" accept="image/*" multiple hidden onchange="subirID(this)"></label><div id="s_ids" class="fotos"></div><span class="s" id="s_idsub"></span></div>
+  <div><b>Photos</b><label class="ficb" style="background:#d3f1e2;color:#2e6e53" aria-label="Add photo" title="Add photo">${ic('camera',26)}<input type="file" accept="image/*" multiple hidden onchange="subirFotos(this)"></label><div id="s_fotos" class="fotos"></div><span id="s_subiendo" class="s"></span></div></div>`;
 async function pintarID(){
   const box=$('#s_ids'); if(!box) return; const L=[...(S.idTmp||[])];
   if(!L.length){ box.innerHTML='<div class="s">No ID photos.</div>'; return; }
@@ -2559,8 +2561,7 @@ function formSup(id){
   </div>
   <datalist id="dl_ban">${BANKS.map(b=>`<option value="${b}">`).join('')}</datalist>
   <label>Notes</label><textarea id="s_not" style="min-height:90px">${esc(s.notas)}</textarea>
-  ${bloqueID()}
-  ${bloqueFotos()}
+  ${fotosPersona()}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrarSup('${id}')">Delete</button>`:''}
     <button class="btn sec" onclick="cerrar()">Cancel</button>
@@ -2615,20 +2616,19 @@ function formEmpleado(id){
     <div><label>Salary (RD$)</label><input id="e_sue" type="number" inputmode="decimal" step="0.01" value="${e.sueldo??''}"></div></div>
   <div class="s" id="e_hint">${SAL_HINT[e.tipo_sueldo]||''}</div>
   <label class="chk"><input type="checkbox" id="e_act" ${e.activo?'checked':''}> Active</label>
-  <label class="chk"><input type="checkbox" id="e_fn" ${e.fuera_nomina?'checked':''}> <span>Not on payroll<br><span class="s">Can be assigned tasks, but stays out of Payroll and attendance.</span></span></label>
-  ${bloqueID()}
-  ${bloqueFotos()}
+  <label class="chk"><input type="checkbox" id="e_fn" ${e.fuera_nomina?'checked':''}> Hidden</label>
+  ${fotosPersona()}
+  ${id?`<div class="card" style="margin-top:16px"><div class="h"><h2>User</h2></div><div id="acc_${id}"><div class="s">Loading…</div></div></div>
+  <div class="card" style="margin-top:16px"><div class="h"><h2>Advances</h2></div>
+    <div class="row"><div><label>New advance</label><input id="a_mon" type="number" inputmode="decimal" step="0.01" placeholder="Amount"></div><div><label>Note</label><input id="a_not"></div></div>
+    ${ads.map(a=>`<div class="asis" style="cursor:pointer" onclick="formAdelanto('${a.id}')"><div class="nm">${fecha(a.fecha)} ${esc(a.nota||'')}</div><b>${fmt(a.monto)}</b> ${a.descontado?'<span class="tag">Deducted</span>':'<span class="tag d">Pending</span>'}</div>`).join('')}
+  </div>`:''}
   <div class="row" style="margin-top:16px">
     ${id?`<button class="btn bad" onclick="borrar('empleados','${id}')">Delete</button>`:''}
     <button class="btn sec" onclick="cerrar()">Cancel</button>
-    <button class="btn" onclick="guardarEmpleado('${id||''}')">Save</button>
+    <button class="btn" id="e_g" onclick="guardarEmpleado('${id||''}')">Save</button>
   </div>
-  ${id?`<div class="card" style="margin-top:16px"><div class="h"><h2>QR attendance user</h2></div><div id="acc_${id}"><div class="s">Loading…</div></div></div>
-  <div class="card" style="margin-top:16px"><div class="h"><h2>Advances</h2></div>
-    <div class="row"><div><label>Amount</label><input id="a_mon" type="number" inputmode="decimal" step="0.01"></div><div><label>Note</label><input id="a_not"></div>
-    <button class="btn sm" onclick="guardarAdelanto('${id}')">Add</button></div>
-    ${ads.map(a=>`<div class="asis" style="cursor:pointer" onclick="formAdelanto('${a.id}')"><div class="nm">${fecha(a.fecha)} ${esc(a.nota||'')}</div><b>${fmt(a.monto)}</b> ${a.descontado?'<span class="tag">Deducted</span>':'<span class="tag d">Pending</span>'}</div>`).join('')}
-  </div>`:''}`);
+`);
   pintarFotos(); pintarID(); if(id) pintarAcceso(id);
 }
 async function guardarEmpleado(id){
@@ -2636,9 +2636,15 @@ async function guardarEmpleado(id){
     tipo_sueldo:$('#e_tipo').value,sueldo:num('#e_sue'),activo:$('#e_act').checked,fotos:S.fotosTmp};
   if($('#e_fn').checked||S.empleados.find(x=>x.id===id)?.fuera_nomina) d.fuera_nomina=$('#e_fn').checked;
   if(!d.nombre) return toast('Enter the employee name');
+  /* One Save for the whole screen: username, new advance and the employee's data */
+  const b=$('#e_g'), ac=accesoEscrito(), monto=$('#a_mon')&&$('#a_mon').value.trim()?num('#a_mon'):0; if(b.disabled) return;
+  if(ac?.mal) return toast(ac.mal,4000); if($('#a_mon')?.value.trim()&&!(monto>0)) return toast('Check the advance amount');
+  b.disabled=true; const mal=m=>{ b.disabled=false; return toast(m,5000); };
+  if(ac){ const {error}=await sb.rpc('fijar_acceso',{p_empleado:id,p_usuario:ac.u,p_clave:ac.c}); if(error) return mal(error.code==='23505'?'That user is already taken':'Not saved: '+error.message); S.acIni=ac.u; S.acHay=true; $('#ac_c').value=''; }
+  if(monto){ const {error}=await sb.from('adelantos').insert({empleado_id:id,monto,nota:$('#a_not').value.trim(),fecha:hoy()}); if(error) return mal('Advance not saved: '+error.message); $('#a_mon').value=''; $('#a_not').value=''; }
   if(cambioID(S.empleados.find(x=>x.id===id)?.fotos_id)) d.fotos_id=S.idTmp;
   await limpiarFotos(S.empleados.find(x=>x.id===id)?.fotos, d.fotos);
-  await guardarConID('empleados',id,d);
+  await guardarConID('empleados',id,d); b.disabled=false;
 }
 function formAdelanto(id){
   const a=S.adelantos.find(x=>x.id===id); if(!a) return;
@@ -2661,12 +2667,6 @@ async function borrarAdelanto(id){
   const {error}=await sb.from('adelantos').delete().eq('id',id);
   if(error) return toast('Error: '+error.message);
   await cargar(); formEmpleado(a.empleado_id); toast('Deleted');
-}
-async function guardarAdelanto(eid){
-  const monto=num('#a_mon'); if(!monto) return toast('Enter the amount');
-  const {error}=await sb.from('adelantos').insert({empleado_id:eid,monto,nota:$('#a_not').value.trim(),fecha:hoy()});
-  if(error) return toast('Error: '+error.message);
-  await cargar(); formEmpleado(eid); toast('Advance recorded');
 }
 
 /* Projects */
@@ -3092,15 +3092,18 @@ async function pintarAcceso(id){
   if(error){ el.innerHTML='<div class="s">Could not load. '+esc(error.message)+'</div>'; return; }
   const a=(data||[]).find(x=>x.empleado_id===id), e=S.empleados.find(x=>x.id===id);
   const sug=String(e?.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/\s+/).slice(0,2).join('.').replace(/[^a-z0-9.]/g,'');
-  el.innerHTML=`<div class="s">${a?(a.conectado?'Signed in on his phone.':'Created. He has not signed in yet.'):'He signs in once on his phone and can only check in.'}</div>
-  <div class="row"><div><label>User</label><input id="ac_u" autocomplete="off" autocapitalize="none" autocorrect="off" value="${esc(a?.usuario||sug)}"></div><div><label>${a?'New password':'Password'}</label><input id="ac_c" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="6 or more characters"></div></div>
-  <div class="row" style="margin-top:10px">${a?`<button class="btn sm bad" onclick="quitarAcceso('${id}')">Remove</button>`:''}<button class="btn sm" onclick="guardarAcceso('${id}')">${a?'Change password':'Create user'}</button></div>`;
+  S.acHay=!!a; S.acIni=a?.usuario||sug; const limpio=!sheetSucio();
+  el.innerHTML=`<div class="s">${a?(a.conectado?'Signed in on his phone.':'Created. He has not signed in yet.'):'To check in with the QR, he needs a user and a password. Leave the password empty if he does not need it.'}</div>
+  <div class="row"><div><label>User</label><input id="ac_u" autocomplete="off" autocapitalize="none" autocorrect="off" value="${esc(S.acIni)}"></div><div><label>${a?'New password':'Password'}</label><input id="ac_c" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="${a?'To change it':'6 or more'}"></div></div>
+  ${a?`<button class="btn sm bad" style="margin-top:10px" onclick="quitarAcceso('${id}')">Remove user</button>`:''}`;
+  if(limpio&&S.firma!=null) S.firma=firmaSheet();
 }
-async function guardarAcceso(id){
-  const u=$('#ac_u').value.trim().toLowerCase(), c=$('#ac_c').value;
-  if(!/^[a-z0-9._-]{3,30}$/.test(u)) return toast('User: 3 to 30 letters, numbers or dots'); if(c.length<6) return toast('Password: 6 or more characters');
-  const {error}=await sb.rpc('fijar_acceso',{p_empleado:id,p_usuario:u,p_clave:c}); if(error) return toast(error.code==='23505'?'That user is already taken':'Error: '+error.message);
-  await pintarAcceso(id); toast('User ready. Give him the user and password.',4000);
+/* What was typed in Username: null if there is nothing to save */
+function accesoEscrito(){
+  if(!$('#ac_u')) return null; const u=$('#ac_u').value.trim().toLowerCase(), c=$('#ac_c').value;
+  if(!c) return u!==S.acIni?(S.acHay?{mal:'To change the user, type a new password too'}:{mal:'Type a password for the user'}):null;
+  if(!/^[a-z0-9._-]{3,30}$/.test(u)) return {mal:'User: 3 to 30 letters, numbers or dots'}; if(c.length<6) return {mal:'Password: 6 or more characters'};
+  return {u,c};
 }
 async function quitarAcceso(id){ if(await preguntar('Remove his user? He will not be able to check in.','Remove','Cancel')!==true) return; const {error}=await sb.rpc('quitar_acceso',{p_empleado:id}); if(error) return toast('Error: '+error.message); await pintarAcceso(id); toast('User removed'); }
 
@@ -3387,7 +3390,7 @@ function formFirma(id){
   const D=S.fm.datos, pad=(k,t,txt)=>`<div class="tcard"><div class="tc-hd"><b>${t}</b><button class="tc-edit" onclick="S.fm.pads.${k}.limpiar()">Clear</button></div><div class="s" style="margin:-4px 0 10px">${txt}</div><canvas id="fp_${k}" aria-label="${t}"></canvas></div>`;
   el.innerHTML=`<div class="fp-top"><button class="btn sm sec" onclick="cerrarFirma()">‹ Back</button><b style="font-size:14px">Sign contract</b><span style="width:64px"></span></div>
   <div class="fp-body">
-    <div class="tcard"><div class="tc-hd"><b>ID photos (cédula / passport) <em>· optional</em></b></div><div id="fp_ced" class="fotos"></div>
+    <div class="tcard"><div class="tc-hd"><b>ID Photos <em>· optional</em></b></div><div id="fp_ced" class="fotos"></div>
       <label class="addfoto">${ic('idcard',20)} <span id="fp_add">Add ID photo</span><input type="file" accept="image/*" multiple hidden onchange="cedulaFirma(this)"></label> <span class="s" id="fp_st"></span></div>
     ${pad('sub','Subcontractor signature',`Yo, ${esc(D.sp.nombre)}, leí este contrato y estoy de acuerdo con todo lo que dice.`)}
     ${pad('con','Our signature',`Por ${esc(D.lg.n)}`)}
